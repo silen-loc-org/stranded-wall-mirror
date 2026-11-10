@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zombie Sniper</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="hud">
+      <div id="scope" class="hidden">
+        <div id="scopeZoom"></div>
+      </div>
+      <div id="topLeft">
+        <div id="money">$0</div>
+        <div id="res"></div>
+      </div>
+      <div id="notices"></div>
+      <div id="crosshair"></div>
+      <div id="hitmarker"></div>
+      <div id="kills"></div>
+      <div id="prompt" class="hidden"></div>
+      <div id="bottomLeft">
+        <div id="weaponName"></div>
+        <div id="zoomLabel"></div>
+        <div id="reloadLabel"></div>
+        <div id="breath"><div id="breathFill"></div></div>
+        <div class="hint">WASD move · Shift sprint · RMB scope · Shift (scoped) hold breath · Wheel zoom · R reload · 1-6 weapon · E workbench</div>
+      </div>
+      <div id="bottomRight"><span id="ammo">0</span><span id="reserve"></span></div>
+      <canvas id="radar" width="180" height="180" class="hidden"></canvas>
+    </div>
+
+    <div id="start" class="screen">
+      <div class="panel center">
+        <h1>ZOMBIE SNIPER</h1>
+        <p>
+          You're holed up in a building. The dead can't touch you, but they're everywhere: in the windows across the street,
+          wandering the road, and in the blocks beyond. Snipe them for cash and salvage, then go to the
+          <b>workbench</b> in the top-floor west room to craft, upgrade and sell.
+        </p>
+        <ul class="controls">
+          <li><b>WASD</b> move · <b>Mouse</b> look</li>
+          <li><b>Left click</b> fire · <b>Right click</b> scope · <b>Mouse wheel</b> change magnification</li>
+          <li><b>Shift</b> sprint (not while scoped) · <b>Shift while scoped</b> hold breath (steadies the shot, limited time) · <b>R</b> reload · <b>1-6</b> switch weapon</li>
+          <li><b>E</b> at the workbench · <b>Esc</b> pause</li>
+        </ul>
+        <p class="small">Headshots pay double. Long shots pay more. Bullets drop over distance, so aim high on long shots.</p>
+        <button id="startBtn" class="big">Start</button>
+      </div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="panel center">
+        <h2>Paused</h2>
+        <p>Click to resume</p>
+      </div>
+    </div>
+
+    <div id="base" class="screen hidden">
+      <div class="panel base">
+        <header>
+          <h2>Workbench</h2>
+          <button id="closeBase">Close (Esc)</button>
+        </header>
+        <nav id="baseTabs">
+          <button data-tab="armory" class="active">Armory</button>
+          <button data-tab="workshop">Workshop</button>
+          <button data-tab="trader">Trader</button>
+          <button data-tab="contracts">Contracts</button>
+          <button data-tab="save">Stats & Save</button>
+        </nav>
+        <div id="baseBody"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

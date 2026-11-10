@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as city from './city.js';
+import { Zombies } from './zombies.js';
+import { Player } from './player.js';
+import { Combat } from './combat.js';
+import * as audio from './audio.js';
+import * as ui from './ui.js';
+import * as eco from './economy.js';
+import { state } from './economy.js';
+import { WEAPON_ORDER } from './config.js';
+
+const WORKBENCH = { x: -6.5, z: -4 };
+const SENS = 0.0022;
+const SKY = 0xa9b8c4;
+
+eco.load();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+const canvas = renderer.domElement;
+canvas.id = 'game';
+document.body.prepend(canvas);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.fog = new THREE.Fog(SKY, 70, 380);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
+scene.add(new THREE.HemisphereLight(0xdde8ff, 0x8a7f70, 1.2));
+const sun = new THREE.DirectionalLight(0xffe2b8, 1.1);
+sun.position.set(120, 200, 80);
+scene.add(sun);
+
+city.buildCity(scene);
+
+ui.init({
+  onEquip: (id) => combat.equip(id),
+  onChange: () => combat.refreshAll(),
+});
+
+const player = new Player(camera, scene);
+const zombies = new Zombies(scene);
+const combat = new Combat(scene, camera, player, zombies);
+
+const keys = {};
+let locked = false;
+let started = false;
+let holdFire = false;
+
+const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
+
+function resume() {
+  const p = canvas.requestPointerLock();
+  if (p && p.catch) p.catch(() => ui.setPaused(true));
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  audio.initAudio();
+  started = true;
+  ui.setStart(false);
+  resume();
+});
+
+document.getElementById('pause').addEventListener('click', () => {
+  if (!ui.isBaseOpen()) resume();
+});
+
+document.getElementById('closeBase').addEventListener('click', () => {
+  ui.closeBase();
+  resume();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (locked) {
+    ui.setPaused(false);
+  } else {
+    holdFire = false;
+    if (started && !ui.isBaseOpen()) ui.setPaused(true);
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!locked || ui.isBaseOpen()) return;
+  player.look(e.movementX, e.movementY, SENS * combat.sensMult());
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (!locked || ui.isBaseOpen()) return;
+  if (e.button === 0) {
+    holdFire = true;
+    combat.fire();
+  } else if (e.button === 2) {
+    combat.toggleScope();
+  }
+});
+
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) holdFire = false;
+});
+
+document.addEventListener(
+  'wheel',
+  (e) => {
+    if (locked && !ui.isBaseOpen()) combat.cycleZoom(Math.sign(e.deltaY));
+  },
+  { passive: true }
+);
+
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Escape' && ui.isBaseOpen()) {
+    ui.closeBase();
+    resume();
+    return;
+  }
+  if (!locked || ui.isBaseOpen()) return;
+  if (e.code === 'KeyR') combat.reload();
+  if (e.code === 'KeyE' && nearWorkbench()) {
+    ui.openBase();
+    document.exitPointerLock();
+  }
+  const m = /^Digit([1-6])$/.exec(e.code);
+  if (m) combat.equip(WEAPON_ORDER[Number(m[1]) - 1]);
+});
+
+document.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+window.addEventListener('blur', () => {
+  for (const k of Object.keys(keys)) keys[k] = false;
+  holdFire = false;
+});
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+window.addEventListener('beforeunload', () => eco.save());
+setInterval(() => eco.save(), 30000);
+
+const frustum = new THREE.Frustum();
+const pv = new THREE.Matrix4();
+const probe = new THREE.Vector3();
+const isVisible = (x, y, z) => {
+  probe.set(x, y, z);
+  return frustum.containsPoint(probe);
+};
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  const playing = locked && !ui.isBaseOpen();
+  const shiftHeld = !!(keys.ShiftLeft || keys.ShiftRight);
+  const mv = player.move(dt, playing ? keys : {}, shiftHeld && !combat.scoped);
+  combat.update(dt, {
+    holding: shiftHeld,
+    fireHeld: holdFire,
+    playing,
+    moving: mv.moving,
+    sprinting: mv.sprinting,
+  });
+
+  camera.updateMatrixWorld();
+  pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(pv);
+  zombies.update(dt, player, isVisible);
+
+  const s = combat.stats;
+  ui.hud({
+    weaponName: s.name,
+    loaded: combat.loaded[combat.current],
+    reserve: state.ammo[s.ammo] ?? 0,
+    zoomLabel: combat.scoped ? `${combat.zoom}× scope` : 'Hip fire',
+    zoom: combat.zoom,
+    scoped: combat.scoped,
+    reloading: combat.reloadT > 0,
+    breath: combat.breathMax ? combat.breath / combat.breathMax : 0,
+    breathing: combat.breathing,
+    radar: state.upgrades.radar,
+  });
+  ui.drawRadar(zombies.list, player, state.upgrades.radar);
+  ui.prompt(playing && nearWorkbench() ? '[E] Workbench' : null);
+
+  renderer.render(scene, camera);
+}
+
+ui.setPaused(false);
+requestAnimationFrame(frame);
+window.zombieSniper = { player, zombies, combat, state, WORKBENCH, city, ui };

@@ -1,0 +1,302 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { decorateBuilding, decorateStreets, decorateInterior } from './detail.js';
+
+export const STOREY = 3.5;
+export const LOT = 36;
+export const LOT_RANGE = 6;
+export const WORLD_HALF = (LOT_RANGE + 0.5) * LOT;
+const WALL_T = 0.3;
+const CELL = 12;
+const PALETTE = [0x8a5a44, 0x9c8a74, 0x6e6a66, 0xa8a095, 0x5d4a3f, 0x7b6b5a, 0x7d7f85, 0x9a6d55];
+const ROOF = 0x5a5a60;
+const FLOOR = 0x8c7f68;
+const GRASS = 0x3d5a2c;
+const ASPHALT = 0x2e2e31;
+const CAR_COLORS = [0x8c1d18, 0x1d3a6b, 0xcfcfcf, 0x2b2b2b, 0x6d7a3a, 0xb08b2e];
+const PLAYER_B = { x0: -9, x1: 9, z0: -7, z1: 7, storeys: 3 };
+const STEP = 0.6;
+export const walkPads = [];
+
+export const solids = [];
+export const buildings = [];
+export const playerBuilding = { ...PLAYER_B, player: true };
+const grid = new Map();
+const geoms = [];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function paint(geo, hex) {
+  const c = new THREE.Color(hex);
+  const n = geo.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = c.r;
+    arr[i * 3 + 1] = c.g;
+    arr[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  geo.deleteAttribute('uv');
+  return geo;
+}
+
+function box(x0, y0, z0, x1, y1, z1, hex) {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  geoms.push(paint(g, hex));
+}
+
+function cellKeys(x0, z0, x1, z1) {
+  const keys = [];
+  for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) {
+    for (let k = Math.floor(z0 / CELL); k <= Math.floor(z1 / CELL); k++) {
+      keys.push(i * 100003 + k);
+    }
+  }
+  return keys;
+}
+
+function solidBox(x0, y0, z0, x1, y1, z1, hex) {
+  const s = { x0, y0, z0, x1, y1, z1 };
+  solids.push(s);
+  for (const key of cellKeys(x0, z0, x1, z1)) {
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(s);
+  }
+  box(x0, y0, z0, x1, y1, z1, hex);
+}
+
+export function querySolids(x0, z0, x1, z1) {
+  const out = new Set();
+  for (const key of cellKeys(x0, z0, x1, z1)) {
+    const list = grid.get(key);
+    if (list) for (const s of list) out.add(s);
+  }
+  return out;
+}
+
+export function blockedAt(x, z, r, yMin = 0, yMax = 1.8) {
+  for (const s of querySolids(x - r, z - r, x + r, z + r)) {
+    if (s.y1 <= yMin || s.y0 >= yMax) continue;
+    const dx = Math.max(s.x0 - x, 0, x - s.x1);
+    const dz = Math.max(s.z0 - z, 0, z - s.z1);
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return false;
+}
+
+export function inBuilding(x, z, margin = 0) {
+  for (const b of buildings) {
+    if (x > b.x0 - margin && x < b.x1 + margin && z > b.z0 - margin && z < b.z1 + margin) return true;
+  }
+  return false;
+}
+
+export function segmentSolidHit(p0, p1) {
+  const x0 = Math.min(p0.x, p1.x), x1 = Math.max(p0.x, p1.x);
+  const z0 = Math.min(p0.z, p1.z), z1 = Math.max(p0.z, p1.z);
+  let best = Infinity;
+  for (const s of querySolids(x0, z0, x1, z1)) {
+    const t = segmentAABB(p0, p1, s);
+    if (t >= 0 && t < best) best = t;
+  }
+  return best;
+}
+
+export function segmentAABB(p0, p1, b) {
+  let tmin = 0;
+  let tmax = 1;
+  const o = [p0.x, p0.y, p0.z];
+  const d = [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z];
+  const mn = [b.x0, b.y0, b.z0];
+  const mx = [b.x1, b.y1, b.z1];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      if (o[i] < mn[i] || o[i] > mx[i]) return -1;
+    } else {
+      let t1 = (mn[i] - o[i]) / d[i];
+      let t2 = (mx[i] - o[i]) / d[i];
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return -1;
+    }
+  }
+  return tmin;
+}
+
+function facadeRects(L, H, openings) {
+  const us = [...new Set([0, L, ...openings.flatMap((o) => [o[0], o[2]])])].sort((a, b) => a - b);
+  const vs = [...new Set([0, H, ...openings.flatMap((o) => [o[1], o[3]])])].sort((a, b) => a - b);
+  const rects = [];
+  for (let j = 0; j < vs.length - 1; j++) {
+    let runStart = null;
+    const vc = (vs[j] + vs[j + 1]) / 2;
+    for (let i = 0; i < us.length - 1; i++) {
+      const uc = (us[i] + us[i + 1]) / 2;
+      const open = openings.some((o) => uc > o[0] && uc < o[2] && vc > o[1] && vc < o[3]);
+      if (!open) {
+        if (runStart === null) runStart = us[i];
+      } else if (runStart !== null) {
+        rects.push([runStart, vs[j], us[i], vs[j + 1]]);
+        runStart = null;
+      }
+    }
+    if (runStart !== null) rects.push([runStart, vs[j], us[us.length - 1], vs[j + 1]]);
+  }
+  return rects;
+}
+
+function windowOpenings(L, storeys, enabled) {
+  const out = [];
+  if (!enabled) return out;
+  const n = Math.max(1, Math.floor(L / 5));
+  for (let s = 0; s < storeys; s++) {
+    for (let k = 0; k < n; k++) {
+      const c = (L * (k + 1)) / (n + 1);
+      out.push([c - 0.8, s * STOREY + 1.0, c + 0.8, s * STOREY + 2.6]);
+    }
+  }
+  return out;
+}
+
+function addFacade(b, side, hex, enabled) {
+  const alongX = side === 'n' || side === 's';
+  const L = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
+  const H = b.storeys * STOREY;
+  const rects = facadeRects(L, H, windowOpenings(L, b.storeys, enabled));
+  for (const [u0, v0, u1, v1] of rects) {
+    if (alongX) {
+      const z0 = side === 'n' ? b.z1 - WALL_T : b.z0;
+      const z1 = side === 'n' ? b.z1 : b.z0 + WALL_T;
+      solidBox(b.x0 + u0, v0, z0, b.x0 + u1, v1, z1, hex);
+    } else {
+      const x0 = side === 'e' ? b.x1 - WALL_T : b.x0;
+      const x1 = side === 'e' ? b.x1 : b.x0 + WALL_T;
+      solidBox(x0, v0, b.z0 + u0, x1, v1, b.z0 + u1, hex);
+    }
+  }
+}
+
+function buildShell(b, rnd) {
+  const hex = PALETTE[Math.floor(rnd() * PALETTE.length)];
+  b.open = {};
+  for (const side of ['n', 's', 'e', 'w']) {
+    const open = b.player ? true : rnd() < 0.8;
+    b.open[side] = open;
+    addFacade(b, side, hex, open);
+  }
+  box(b.x0, 0.05, b.z0, b.x1, 0.1, b.z1, FLOOR);
+  if (!b.player) {
+    for (let s = 1; s < b.storeys; s++) {
+      box(b.x0 + 0.3, s * STOREY - 0.15, b.z0 + 0.3, b.x1 - 0.3, s * STOREY, b.z1 - 0.3, FLOOR);
+    }
+  }
+  const H = b.storeys * STOREY;
+  box(b.x0 - 0.2, H, b.z0 - 0.2, b.x1 + 0.2, H + 0.3, b.z1 + 0.2, ROOF);
+  decorateBuilding(detailApi, b);
+}
+
+const detailApi = { box, solidBox };
+
+export function buildCity(scene) {
+  const rnd = mulberry32(1337);
+  const lotCenters = [];
+
+  box(-WORLD_HALF - 20, -0.1, -WORLD_HALF - 20, WORLD_HALF + 20, 0, WORLD_HALF + 20, ASPHALT);
+
+  for (let ix = -LOT_RANGE; ix <= LOT_RANGE; ix++) {
+    for (let iz = -LOT_RANGE; iz <= LOT_RANGE; iz++) {
+      const cx = ix * LOT;
+      const cz = iz * LOT;
+      box(cx - 12, 0, cz - 12, cx + 12, 0.05, cz + 12, GRASS);
+      lotCenters.push({ cx, cz });
+      if (ix === 0 && iz === 0) continue;
+      if (rnd() < 0.15) continue;
+      const fw = 12 + rnd() * 8;
+      const fd = 12 + rnd() * 8;
+      const ox = (rnd() * 2 - 1) * (11 - fw / 2);
+      const oz = (rnd() * 2 - 1) * (11 - fd / 2);
+      const b = {
+        x0: cx + ox - fw / 2,
+        x1: cx + ox + fw / 2,
+        z0: cz + oz - fd / 2,
+        z1: cz + oz + fd / 2,
+        storeys: 1 + Math.floor(rnd() * 5),
+      };
+      buildShell(b, rnd);
+      buildings.push(b);
+    }
+  }
+
+  decorateStreets(detailApi, lotCenters);
+  buildPlayerBuilding();
+
+  let cars = 0;
+  for (let tries = 0; tries < 400 && cars < 45; tries++) {
+    const x = (rnd() * 2 - 1) * WORLD_HALF;
+    const z = (rnd() * 2 - 1) * WORLD_HALF;
+    if (Math.hypot(x, z) < 25 || inBuilding(x, z, 2) || blockedAt(x, z, 3)) continue;
+    const along = rnd() < 0.5;
+    const L = 4.2;
+    const W = 1.9;
+    const hex = CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)];
+    const hx = along ? L / 2 : W / 2;
+    const hz = along ? W / 2 : L / 2;
+    solidBox(x - hx, 0, z - hz, x + hx, 0.8, z + hz, hex);
+    box(x - hx * 0.6, 0.8, z - hz * 0.6, x + hx * 0.6, 1.4, z + hz * 0.6, 0x222830);
+    cars++;
+  }
+
+  const geo = mergeGeometries(geoms, false);
+  for (const g of geoms) g.dispose();
+  geoms.length = 0;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+  return mesh;
+}
+
+export function groundAt(x, z, feet) {
+  let best = 0;
+  for (const p of walkPads) {
+    if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+    const t = p.z1 === p.z0 ? 0 : (z - p.z0) / (p.z1 - p.z0);
+    const h = p.h0 + (p.h1 - p.h0) * t;
+    if (h <= feet + STEP && h > best) best = h;
+  }
+  return best;
+}
+
+function buildPlayerBuilding() {
+  const b = playerBuilding;
+  const partH = STOREY * b.storeys;
+  const top = 2 * STOREY;
+  buildShell(b, () => 0.5);
+  solidBox(-1 - WALL_T / 2, 0, -7, -1 + WALL_T / 2, partH, -2, 0x8a7f72);
+  solidBox(-1 - WALL_T / 2, 0, 2, -1 + WALL_T / 2, partH, 7, 0x8a7f72);
+
+  for (const h of [STOREY, top]) {
+    box(b.x0 + 0.3, h - 0.15, b.z0 + 0.3, b.x1 - 0.3, h, b.z1 - 0.3, FLOOR);
+  }
+  walkPads.push({ x0: b.x0 + 0.3, x1: b.x1 - 0.3, z0: b.z0 + 0.3, z1: b.z1 - 0.3, h0: top, h1: top });
+
+  solidBox(-7.5, top, -5, -5.5, top + 0.9, -3, 0x6b5238);
+  solidBox(-8.6, top, 3.5, -7.4, top + 2.0, 4.7, 0x35404a);
+  solidBox(3.6, top, 5.0, 5.4, top + 0.9, 6.0, 0x4a3b2c);
+  decorateInterior(detailApi, b, solidBox);
+  buildings.push(b);
+}
+
+export function nearPlayerBuilding(x, z, margin) {
+  const b = playerBuilding;
+  return x > b.x0 - margin && x < b.x1 + margin && z > b.z0 - margin && z < b.z1 + margin;
+}

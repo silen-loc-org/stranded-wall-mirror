@@ -1,0 +1,18 @@
+[tools]
+bun = "1.4.4"
+
+[tasks.install]
+description = "Install dependencies with bun"
+run = "bun install"
+sources = ["package.json", "bun.lock"]
+outputs = ["node_modules/vite/package.json", "node_modules/three/package.json"]
+
+[tasks.dev]
+description = "Install dependencies if needed and start the game dev server"
+depends = ["install"]
+run = "bun run dev"
+
+[tasks.build]
+description = "Build the game for production into dist/"
+depends = ["install"]
+run = "bun run build"

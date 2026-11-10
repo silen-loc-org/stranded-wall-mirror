@@ -1,0 +1,125 @@
+# Zombie Sniper
+
+A first-person 3D sniper game built with **Three.js + Vite**. You are holed up in a building.
+The zombies cannot attack you. Your job is to snipe the dead in the windows across the street,
+on the road, and in the blocks beyond, then spend the loot on better guns at your workbench.
+
+Everything is procedural (boxes, cylinders, and generated sounds), so there are no asset files
+to download and nothing to model in Blender. Graphics are intentionally simple.
+
+## Run it
+
+With [mise](https://mise.jdx.dev) installed (it also provides bun):
+
+```bash
+mise run dev      # installs dependencies if needed, then starts the dev server
+mise run build    # production build into dist/
+```
+
+Or with bun directly:
+
+```bash
+bun install
+bun run dev        # open the URL it prints (http://localhost:5173)
+bun run build      # production build into dist/
+```
+
+Click **Start**. Your mouse is captured. Press **Esc** to pause.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD | Move (walls and furniture block you) |
+| Mouse | Look |
+| Left click | Fire (hold for the carbine) |
+| Right click | Toggle scope |
+| Mouse wheel (scoped) | Change magnification |
+| Shift (hold) | Sprint (not while scoped). While scoped, hold to steady the shot: limited breath, recharges when released. Longer with the Tripod |
+| R | Reload |
+| 1-6 | Switch weapon |
+| E (near the workbench, top floor west room) | Open the workbench |
+| Esc | Pause / close the workbench |
+
+## What's in the game
+
+**The world**
+- A city grid of procedural buildings (1-5 storeys) with real window openings, so bullets fly
+  through windows and walls and stop at solid masonry.
+- Your building is three floors tall, but you only ever use the top floor. You start in the sniper
+  nest about 7 m up. The lower floors are out of reach. The base room with the workbench is on the
+  top floor, through the door in the west room.
+- About 45 abandoned cars act as cover in the streets.
+- Buildings have window trim, sills, belt courses, cornices, pilasters, drainpipes, doors and awnings,
+  rooftop units, parapets and some water towers. Streets have sidewalks, curbs, lane markings, streetlights,
+  bins, trees, manholes and road patches. The top-floor base has a planked floor, beams, a workbench with
+  drawers, tools and a pegboard, a rifle cabinet, sandbags on the sniper table and a wall map.
+
+**Zombies (they never attack)**
+- **Walker**: slow, common. Pays the least, drops scrap and sometimes powder.
+- **Runner**: fast, weak. Drops powder.
+- **Brute**: large, tough (220 HP). Drops steel and sometimes optics.
+- About 35% stand idle in other buildings' rooms. The rest wander the streets.
+- Gunshots alert zombies within about 220 m, and they drift toward your building. Suppressed
+  weapons do not alert anyone.
+- Zombies respawn out of your line of sight, so the population stays around 70.
+
+**Ballistics**
+- Bullets are real projectiles with travel time and gravity drop. Rifles are zeroed at 150 m.
+- Hit zones: head (2.5x damage, 2x money), torso (1x), legs (0.5x).
+- Money scales with range: `reward * (1 + distance / 250)`.
+- Sway and recoil are real. Hold breath, and use the scope's wider reticle to compensate.
+
+**Weapons** (6 in total)
+
+| Weapon | Ammo | Notes |
+| --- | --- | --- |
+| Hunting Rifle | .308 | Starter bolt-action |
+| DMR-7 Marksman | .308 | Semi-auto, 4-8x |
+| Ghost .22 Suppressed | .22 | Silent. Does not alert zombies |
+| AR Carbine 5.56 | 5.56 | Fully automatic, low damage |
+| LRM-50 Magnum | .50 | Heavy hitter at range |
+| Prototype Railgun | Power cell | Near-flat trajectory, very high damage |
+
+**Progression**
+- Craft new weapons with money and salvage.
+- Five mods per weapon, three levels each: Barrel (damage), Trigger (fire rate), Stock
+  (sway and spread), Scope (more magnification), Magazine (capacity).
+- Base upgrades: **Radar Dish** (zombie blips on your HUD), **Reloading Bench** (-20% reload),
+  **Tripod Mount** (longer breath hold, less sway).
+- Ammo press: craft .22, 5.56, .308, .50 and power cells from salvage.
+- Trader: sell scrap, powder, steel and optics for cash.
+- Eight contracts (kill counts, headshots, long-range kills, shot counts) with cash and
+  salvage rewards.
+- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab.
+
+## Project layout
+
+```
+index.html            HUD, start/pause screens, workbench panel
+src/style.css         Styling
+src/main.js           Entry point: renderer, input, game loop
+src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts
+src/city.js           Procedural city, building shells, collision grid, cars
+src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres
+src/player.js         First-person movement with wall collision
+src/combat.js         Weapon stats, firing, ballistics, scope, sway, rewards
+src/economy.js        Money, resources, ownership, upgrades, contracts, save/load
+src/ui.js             HUD, radar, scope, notifications, workbench menu
+src/audio.js          Procedural gunshots and effects (Web Audio, no files)
+```
+
+## Tuning and extending
+
+Most balance lives in `src/config.js`: weapon damage, cooldown, velocity and zoom; zombie
+HP, speed and drop tables; ammo recipes; mod costs; and contracts. Add a weapon by adding an
+entry to `WEAPONS` and its id to `WEAPON_ORDER`. Add a contract by adding a `metric` key that
+exists in `state.stats`.
+
+Ideas for the next pass: day/night cycle with zombie waves, a real sniper nest with bipod
+placement, wind, a sound-based alert system, and better models.
+
+## Debugging
+
+`window.zombieSniper` exposes the running game (player, zombies, combat, state, UI) for
+poking at from the browser console.
