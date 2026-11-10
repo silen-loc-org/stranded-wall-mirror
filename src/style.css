@@ -53,6 +53,17 @@ canvas#game {
   margin-top: 2px;
 }
 
+#fps {
+  position: absolute;
+  top: 90px;
+  left: 14px;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 #notices {
   position: absolute;
   top: 14px;

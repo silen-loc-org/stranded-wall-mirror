@@ -155,11 +155,26 @@ const isVisible = (x, y, z) => {
   return frustum.containsPoint(probe);
 };
 
+const fpsEl = import.meta.env.DEV ? document.getElementById('fps') : null;
+if (fpsEl) fpsEl.classList.remove('hidden');
+let fpsFrames = 0;
+let fpsSince = performance.now();
+
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+
+  if (fpsEl) {
+    fpsFrames++;
+    const span = now - fpsSince;
+    if (span >= 500) {
+      fpsEl.textContent = `${Math.round((fpsFrames * 1000) / span)} FPS`;
+      fpsFrames = 0;
+      fpsSince = now;
+    }
+  }
 
   const playing = locked && !ui.isBaseOpen();
   const shiftHeld = !!(keys.ShiftLeft || keys.ShiftRight);

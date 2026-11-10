@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { decorateBuilding, decorateStreets, decorateInterior } from './detail.js';
+import { decorateBuilding, decorateStreets, decorateInterior, decorateCar } from './detail.js';
 
 export const STOREY = 3.5;
 export const LOT = 36;
@@ -205,7 +205,7 @@ function buildShell(b, rnd) {
   decorateBuilding(detailApi, b);
 }
 
-const detailApi = { box, solidBox };
+const detailApi = { box, solidBox, add: (g, hex) => geoms.push(paint(g, hex)) };
 
 export function buildCity(scene) {
   const rnd = mulberry32(1337);
@@ -252,7 +252,7 @@ export function buildCity(scene) {
     const hx = along ? L / 2 : W / 2;
     const hz = along ? W / 2 : L / 2;
     solidBox(x - hx, 0, z - hz, x + hx, 0.8, z + hz, hex);
-    box(x - hx * 0.6, 0.8, z - hz * 0.6, x + hx * 0.6, 1.4, z + hz * 0.6, 0x222830);
+    decorateCar(detailApi, x, z, along, hex);
     cars++;
   }
 
