@@ -320,13 +320,15 @@ export function decorateInterior(api, b, solidBox) {
 
   const sill = 0x8a6a48;
   const sillTop = T + 1.0;
+  // Inner edge stops exactly at the wall face (WALL_T = 0.3); going past it
+  // makes the sill top coplanar with the wall's window-bottom face -> z-fighting.
   for (const c of windowCenters(b.x1 - b.x0)) {
-    facadeSlab(b, 'n', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.28, sill, api.box);
-    facadeSlab(b, 's', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.28, sill, api.box);
+    facadeSlab(b, 'n', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.3, sill, api.box);
+    facadeSlab(b, 's', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.3, sill, api.box);
   }
   for (const c of windowCenters(b.z1 - b.z0)) {
-    facadeSlab(b, 'e', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.28, sill, api.box);
-    facadeSlab(b, 'w', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.28, sill, api.box);
+    facadeSlab(b, 'e', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.3, sill, api.box);
+    facadeSlab(b, 'w', c - 0.9, sillTop - 0.07, c + 0.9, sillTop, -0.46, -0.3, sill, api.box);
   }
 
   const pendant = (x, z) => {
