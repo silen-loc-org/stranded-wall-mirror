@@ -16,3 +16,8 @@ run = "bun run dev"
 description = "Build the game for production into dist/"
 depends = ["install"]
 run = "bun run build"
+
+[tasks.deploy]
+description = "Build the game and upload dist/ to Cloudflare Workers (requires `bunx wrangler login` once)"
+depends = ["build"]
+run = "bun run deploy"

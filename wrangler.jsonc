@@ -1,0 +1,8 @@
+{
+  // Static site: serves the Vite build in dist/ with no server code.
+  "name": "zombie-sniper",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+  },
+}
