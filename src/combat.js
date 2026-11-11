@@ -7,6 +7,7 @@ import * as audio from './audio.js';
 import * as ui from './ui.js';
 import { icon } from './icons.js';
 import { buildViewModel, animateViewModel } from './viewmodels.js';
+import { Particles } from './particles.js';
 
 const G = 9.81;
 const ZERO_RANGE = 150;
@@ -35,6 +36,9 @@ export function weaponStats(id) {
     silent: w.silent,
     auto: !!w.auto,
     heavy: w.ammo === '50' || w.ammo === 'cell',
+    rail: w.ammo === 'cell',
+    bolt: w.action === 'bolt',
+    ejects: w.ammo !== 'cell',
     color: w.color,
     length: w.length,
   };
@@ -47,15 +51,14 @@ export function fovFor(zoom) {
 
 const bulletGeo = new THREE.BoxGeometry(0.03, 0.03, 0.45);
 const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe39a });
-const fxGeo = new THREE.SphereGeometry(0.12, 6, 4);
-const fxMats = {};
-function fxMat(hex) {
-  if (!fxMats[hex]) fxMats[hex] = new THREE.MeshBasicMaterial({ color: hex });
-  return fxMats[hex];
-}
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+const WALL_DUST = [0xb3a58a, 0xa39a86, 0x9a8f7c];
+const GROUND_DUST = 0x6e6250;
+const CONCRETE_CHIP = [0x8f8576, 0x6f6a63, 0xb9b2a2];
 
 export class Combat {
   constructor(scene, camera, player, zombies) {
@@ -64,7 +67,8 @@ export class Combat {
     this.player = player;
     this.zombies = zombies;
     this.bullets = [];
-    this.effects = [];
+    this.particles = new Particles(scene);
+    this.boltT = 0;
     this.loaded = {};
     this.reloadT = 0;
     this.cd = 0;
@@ -162,6 +166,7 @@ export class Combat {
     const take = Math.min(need, state.ammo[s.ammo]);
     this.loaded[this.current] += take;
     state.ammo[s.ammo] -= take;
+    if (take > 0) audio.magIn();
     save();
   }
 
@@ -197,9 +202,25 @@ export class Combat {
     this.scene.add(mesh);
     this.bullets.push({ p: origin.clone(), origin, v, mesh, life: 0, damage: s.damage });
 
-    audio.shot(s.silent, s.heavy);
+    if (s.ejects) this.ejectCasing();
+    if (s.bolt) this.boltT = s.cooldown * 0.45;
+
+    audio.shot({ silent: s.silent, heavy: s.heavy, rail: s.rail });
     if (!s.silent) this.zombies.alertAt(this.player.x, this.player.z, 220);
     return true;
+  }
+
+  // The spent case leaves the ejection port on the right-hand side and tumbles away.
+  ejectCasing() {
+    const yaw = this.player.yaw;
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const pos = new THREE.Vector3(this.player.x, this.player.viewFeet + this.player.eye - 0.06, this.player.z).addScaledVector(right, 0.18);
+    const v = right.multiplyScalar(rand(1.2, 1.9));
+    v.y += rand(0.9, 1.5);
+    v.x += rand(-0.2, 0.2);
+    v.z += rand(-0.2, 0.2);
+    this.particles.casing(pos, v);
+    audio.casing(rand(0.25, 0.45));
   }
 
   update(dt, { holding, fireHeld, playing, moving, sprinting }) {
@@ -217,6 +238,14 @@ export class Combat {
     this.breathing = playing && holding && this.scoped && this.breath > 0;
     if (this.breathing) this.breath = Math.max(0, this.breath - dt);
     else this.breath = Math.min(this.breathMax, this.breath + dt * 0.8);
+
+    if (this.boltT > 0) {
+      this.boltT -= dt;
+      if (this.boltT <= 0) {
+        this.boltT = 0;
+        audio.bolt(0);
+      }
+    }
 
     if (playing && fireHeld && s.auto) this.fire();
 
@@ -238,7 +267,7 @@ export class Combat {
     this.player.applyCamera(this.recoil + this.sway.pitch, this.sway.yaw);
 
     this.updateBullets(dt);
-    this.updateEffects(dt);
+    this.particles.update(dt);
   }
 
   updateBullets(dt) {
@@ -288,8 +317,17 @@ export class Combat {
   }
 
   onImpact(b, hit, hp) {
-    if (hit.kind !== 'zombie') {
-      this.spawnFx(hp, 0x9a8a6a, 0.4);
+    const travel = b.v.clone().normalize();
+    if (hit.kind === 'ground') {
+      this.particles.puff(hp, GROUND_DUST, { count: 4, size: 0.16, life: 0.9, spread: 0.6 });
+      audio.impact();
+      return;
+    }
+    if (hit.kind === 'solid') {
+      // Dust blooms where the round hits, with a few chips thrown back toward you.
+      const back = travel.clone().negate();
+      this.particles.puff(hp, pick(WALL_DUST), { count: 3, size: 0.1, life: 0.7, spread: 0.5 });
+      this.particles.debris(hp, back, pick(CONCRETE_CHIP), { count: 4, speed: 1.8 });
       audio.impact();
       return;
     }
@@ -298,15 +336,18 @@ export class Combat {
     const mult = PARTS[hit.part].mult;
     z.hp -= b.damage * mult;
     const dist = b.origin.distanceTo(hp);
-    this.spawnFx(hp, 0x8a1010, 0.5);
+    this.particles.spray(hp, travel, { count: head ? 16 : 10, speed: head ? 2.8 : 2.2 });
+    audio.thud();
 
     if (z.hp > 0) {
       this.zombies.flinch(z, this.player.x, this.player.z, 8);
+      this.zombies.hit(z, hit.part);
       ui.hitMarker(false);
       return;
     }
-    this.zombies.kill(z);
+    this.zombies.kill(z, travel.x, travel.z);
     audio.kill();
+    if (Math.random() < 0.6) audio.deathMoan();
     ui.hitMarker(true);
     const def = ZOMBIES[z.type];
     const reward = Math.round(randInt(def.money[0], def.money[1]) * (1 + dist / 250) * (head ? 2 : 1));
@@ -322,28 +363,9 @@ export class Combat {
       }
     }
     save();
-    ui.killText(`+$${reward}${head ? ' HEADSHOT' : ''}  ·  ${Math.round(dist)} m`, head);
+    const flavor = pick(def.lines);
+    ui.killText(`${def.name} · ${Math.round(dist)} m · +$${reward}${head ? ' HEADSHOT' : ''}`, head, flavor);
     if (gains.length) ui.notify(gains.join(' '), '', true);
-  }
-
-  spawnFx(p, hex, life) {
-    const m = new THREE.Mesh(fxGeo, fxMat(hex));
-    m.position.copy(p);
-    this.scene.add(m);
-    this.effects.push({ m, life, t: 0 });
-  }
-
-  updateEffects(dt) {
-    for (let i = this.effects.length - 1; i >= 0; i--) {
-      const e = this.effects[i];
-      e.t += dt;
-      const k = e.t / e.life;
-      e.m.scale.setScalar(1 + k * 2);
-      if (e.t >= e.life) {
-        this.scene.remove(e.m);
-        this.effects.splice(i, 1);
-      }
-    }
   }
 }
 

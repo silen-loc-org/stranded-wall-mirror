@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { ZOMBIES } from './config.js';
 import { buildings, blockedAt, inBuilding, nearPlayerBuilding, WORLD_HALF, STOREY } from './city.js';
+import * as audio from './audio.js';
 
-const { BoxGeometry, SphereGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, MeshBasicMaterial } = THREE;
+const { BoxGeometry, SphereGeometry, CylinderGeometry, CircleGeometry, Group, Mesh, MeshLambertMaterial, MeshBasicMaterial, Quaternion, Vector3 } = THREE;
+const UP = new Vector3(0, 1, 0);
+const POOL_MAX = 140;
 
 const HOUSE_CLEARANCE = 14;
 
@@ -48,8 +51,27 @@ function mats(type) {
   return MATS[type];
 }
 
+// Zombies receive shadows but do not cast them: about 30 meshes per body would
+// double the draw calls for the crowd, and they are small in the sun anyway.
 function mesh(geo, mat) {
-  return new Mesh(geo, mat);
+  const m = new Mesh(geo, mat);
+  m.receiveShadow = true;
+  return m;
+}
+
+// Every body gets its own skin and clothing shade so a crowd does not look cloned.
+// These are disposed with the body when it is removed.
+function tintedMats(type) {
+  const base = mats(type);
+  const own = [];
+  const tint = (src) => {
+    const c = src.color.clone();
+    c.offsetHSL(rand(-0.01, 0.01), rand(-0.05, 0.03), rand(-0.07, 0.05));
+    const m = new MeshLambertMaterial({ color: c });
+    own.push(m);
+    return m;
+  };
+  return { m: { ...base, skin: tint(base.skin), cloth: tint(base.cloth) }, own };
 }
 
 function pivot(parent, x, y, z) {
@@ -61,7 +83,7 @@ function pivot(parent, x, y, z) {
 
 function buildZombieMesh(type) {
   const def = ZOMBIES[type];
-  const m = mats(type);
+  const { m, own } = tintedMats(type);
   const G = geometry();
   const bulk = def.bulk;
 
@@ -116,6 +138,7 @@ function buildZombieMesh(type) {
   root.add(hips);
   return {
     group: root,
+    own,
     p: { hips, spine, head, jaw, armL: arms[-1].shoulder, elL: arms[-1].elbow, armR: arms[1].shoulder, elR: arms[1].elbow, legL: legs[-1].hip, kneeL: legs[-1].knee, legR: legs[1].hip, kneeR: legs[1].knee },
   };
 }
@@ -138,6 +161,16 @@ function segmentSphere(p0, d, c, r) {
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+let POOL_GEO = null;
+let POOL_MAT = null;
+function poolAssets() {
+  if (!POOL_GEO) {
+    POOL_GEO = new CircleGeometry(0.5, 14).rotateX(-Math.PI / 2);
+    POOL_MAT = new MeshBasicMaterial({ color: 0x3a0707, transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 });
+  }
+  return { geo: POOL_GEO, mat: POOL_MAT };
+}
+
 export const PARTS = {
   head: { mult: 2.5, y: 1.8, r: 0.2 },
   torso: { mult: 1, y: 1.3, r: 0.34 },
@@ -148,8 +181,11 @@ export class Zombies {
   constructor(scene) {
     this.scene = scene;
     this.list = [];
+    this.pools = [];
     this.target = 110;
     this.types = Object.keys(ZOMBIES);
+    this.player = null;
+    this.groanT = rand(2, 5);
   }
 
   alive() {
@@ -214,14 +250,33 @@ export class Zombies {
       moving: 0,
       dead: false,
       deathT: 0,
+      fall: null,
+      hitT: 0,
+      hitKick: 0,
       group: built.group,
+      own: built.own,
       p: built.p,
     };
     this.list.push(zo);
     return zo;
   }
 
+  // Free a body's scene graph and its per-body materials.
+  release(z) {
+    this.scene.remove(z.group);
+    for (const m of z.own) m.dispose();
+    z.own = [];
+  }
+
   update(dt, player, isVisible) {
+    this.player = player;
+    this.groanT -= dt;
+    if (this.groanT <= 0) {
+      this.groanT = rand(3, 7);
+      const near = this.list.filter((z) => !z.dead && !z.inside && Math.hypot(z.x - player.x, z.z - player.z) < 120);
+      if (near.length) this.groanFrom(pick(near), 0.6);
+    }
+
     let spawns = 0;
     const count = this.list.filter((z) => !z.dead).length;
     while (count + spawns < this.target && spawns < 2) {
@@ -234,19 +289,23 @@ export class Zombies {
       const z = this.list[i];
       if (z.dead) {
         z.deathT += dt;
-        z.group.rotation.x = Math.min(Math.PI / 2, z.deathT * 4);
-        if (z.deathT > 6) {
-          this.scene.remove(z.group);
+        // Ease over onto the ground, away from the shot, then sink into the street.
+        const k = Math.min(1, z.deathT / 0.45);
+        this.topple(z, (1 - Math.pow(1 - k, 3)) * (Math.PI / 2));
+        if (z.deathT > 4.5) z.group.position.y -= dt * 0.35;
+        if (z.deathT > 6.5) {
+          this.release(z);
           this.list.splice(i, 1);
         }
         continue;
       }
       const dist = Math.hypot(z.x - player.x, z.z - player.z);
       if (dist > 340 && !isVisible(z.x, z.y + 1, z.z)) {
-        this.scene.remove(z.group);
+        this.release(z);
         this.list.splice(i, 1);
         continue;
       }
+      if (z.hitT > 0) z.hitT -= dt;
       this.think(z, dt);
       this.animate(z, dt);
     }
@@ -339,6 +398,13 @@ export class Zombies {
     p.head.rotation.z = 0.15 * Math.sin(z.walkT * 0.4);
     p.jaw.rotation.x = 0.25 + 0.12 * Math.sin(z.walkT * 0.7);
 
+    if (z.hitT > 0) {
+      const kick = (z.hitT / 0.3) * z.hitKick;
+      p.spine.rotation.x -= 0.35 * kick;
+      p.head.rotation.x -= 0.5 * kick;
+      p.head.rotation.z += 0.3 * kick * Math.sin(z.hitT * 60);
+    }
+
     p.legL.rotation.x = s * 0.55 * m;
     p.legR.rotation.x = -s * 0.55 * m;
     p.kneeL.rotation.x = 0.1 + Math.max(0, -s) * 0.9 * m;
@@ -351,11 +417,32 @@ export class Zombies {
   }
 
   alertAt(x, z, radius) {
+    const heard = [];
     for (const zo of this.list) {
       if (zo.dead) continue;
       if (Math.hypot(zo.x - x, zo.z - z) > radius) continue;
       this.flinch(zo, x, z, rand(6, 14));
+      if (!zo.inside) heard.push(zo);
     }
+    if (heard.length && Math.random() < 0.5) this.groanFrom(pick(heard), 1);
+  }
+
+  // Moan from a zombie, positioned relative to where the player is looking.
+  groanFrom(zo, loud) {
+    const p = this.player;
+    if (!p) return;
+    const dx = zo.x - p.x;
+    const dz = zo.z - p.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    // Player's right-hand vector is (cos yaw, -sin yaw); the dot product gives the pan.
+    const pan = (dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw)) / dist;
+    audio.groan(dist, pan, loud);
+  }
+
+  // A stagger on hit: the body folds back, and a head hit snaps it harder.
+  hit(zo, part) {
+    zo.hitT = 0.3;
+    zo.hitKick = part === 'head' ? 1 : part === 'torso' ? 0.6 : 0.2;
   }
 
   flinch(zo, x, z, time = 8) {
@@ -366,10 +453,35 @@ export class Zombies {
     zo.yaw = Math.atan2(x - zo.x, z - zo.z);
   }
 
-  kill(z) {
+  kill(z, dirX = 0, dirZ = 0) {
     z.dead = true;
     z.deathT = 0;
     z.target = null;
+    // Fall in the direction the round was travelling. A shot straight down falls forward.
+    const len = Math.hypot(dirX, dirZ);
+    z.fall = len > 0.01 ? { x: dirX / len, z: dirZ / len } : { x: Math.sin(z.yaw), z: Math.cos(z.yaw) };
+    this.addPool(z);
+  }
+
+  addPool(z) {
+    const { geo, mat } = poolAssets();
+    const pool = new Mesh(geo, mat);
+    const s = z.def.scale * rand(0.9, 1.4);
+    pool.scale.set(s * 1.3, 1, s * (rand(0.8, 1.1)));
+    pool.rotation.y = rand(0, Math.PI);
+    pool.position.set(z.x + rand(-0.1, 0.1), z.y + 0.02 + this.pools.length * 0.0004, z.z + rand(-0.1, 0.1));
+    this.scene.add(pool);
+    this.pools.push(pool);
+    if (this.pools.length > POOL_MAX) this.scene.remove(this.pools.shift());
+  }
+
+  topple(z, angle) {
+    const f = z.fall;
+    // Axis perpendicular to the fall, so that tilting the body moves its head toward f.
+    const axis = new Vector3(f.z, 0, -f.x).normalize();
+    const tilt = new Quaternion().setFromAxisAngle(axis, angle);
+    const yaw = new Quaternion().setFromAxisAngle(UP, z.yaw);
+    z.group.quaternion.copy(tilt).multiply(yaw);
   }
 
   segmentHit(p0, d) {

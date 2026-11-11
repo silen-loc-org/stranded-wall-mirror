@@ -55,13 +55,31 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
   bins, trees, manholes and road patches. The top-floor base has a planked floor, beams, a workbench with
   drawers, tools and a pegboard, a rifle cabinet, sandbags on the sniper table and a wall map.
 
+- A dusk sky with a warm horizon that the fog blends into. Low sun with shadows, and dust
+  drifting in the light around you.
+
+**Sound** (all procedural, through a shared reverb)
+- Each weapon has its own report. Bolt guns cycle the bolt, reloads click the magazine out and
+  back in, and spent brass rattles on the street.
+- Wind gusts through the streets. Every so often a car alarm goes off somewhere far away.
+- Zombies moan at you from across the streets, panned left or right to where they stand.
+  Gunshots make nearby zombies turn toward the sound.
+
+**Feedback**
+- Shell casings tumble out of the ejection port and bounce on the ground.
+- Rounds that hit walls throw dust and chips. Hits on bodies throw blood, and each kill leaves
+  a blood pool that stays on the street.
+- Hit zombies stagger, with a head hit snapping them back harder.
+- Dead zombies fall away from the shot, then sink into the street after a few seconds.
+- Kill messages carry the zombie's name, range and a short line of flavour.
+
 **Zombies (they never attack)**
 - **Walker**: slow, common. Pays the least, drops scrap and sometimes powder.
 - **Runner**: fast, weak. Drops powder.
 - **Brute**: large, tough (220 HP). Drops steel and sometimes optics.
+- Every body has its own skin and clothing shade, so the crowd does not look cloned.
 - About 35% stand idle in other buildings' rooms. The rest wander the streets.
-- Gunshots alert zombies within about 220 m, and they drift toward your building. Suppressed
-  weapons do not alert anyone.
+- Gunshots alert zombies within about 220 m. Suppressed weapons do not alert anyone.
 - Zombies respawn out of your line of sight, so the population stays around 70.
 
 **Ballistics**
@@ -98,16 +116,22 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
 ```
 index.html            HUD, start/pause screens, workbench panel
 src/style.css         Styling
-src/main.js           Entry point: renderer, input, game loop
-src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts
+src/main.js           Entry point: renderer, lights and shadows, input, game loop
+src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts, pause tips
 src/city.js           Procedural city, building shells, collision grid, cars
-src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres
+src/detail.js         Facade, street, roof, interior and car decoration
+src/atmosphere.js     Sky dome, fog colour and drifting dust motes
+src/particles.js      Casings, debris, dust puffs and blood spray
+src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres, falls and blood pools
 src/player.js         First-person movement with wall collision
 src/combat.js         Weapon stats, firing, ballistics, scope, sway, rewards
 src/economy.js        Money, resources, ownership, upgrades, contracts, save/load
 src/ui.js             HUD, radar, scope, notifications, workbench menu
-src/audio.js          Procedural gunshots and effects (Web Audio, no files)
+src/audio.js          Procedural gunshots, reverb, groans, wind and ambience (Web Audio, no files)
 ```
+
+Shadows are the most expensive visual feature. Set `SHADOWS` to `false` at the top of
+`src/main.js` on a weak GPU.
 
 ## Tuning and extending
 
@@ -117,7 +141,7 @@ entry to `WEAPONS` and its id to `WEAPON_ORDER`. Add a contract by adding a `met
 exists in `state.stats`.
 
 Ideas for the next pass: day/night cycle with zombie waves, a real sniper nest with bipod
-placement, wind, a sound-based alert system, and better models.
+placement, bullet wind drift, and a zombie that can hear footsteps as well as shots.
 
 ## Debugging
 

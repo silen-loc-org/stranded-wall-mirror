@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO } from './config.js';
+import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS } from './config.js';
 import { icon } from './icons.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
@@ -15,7 +15,7 @@ export function init(cb) {
   for (const id of [
     'money', 'res', 'weaponName', 'ammo', 'reserve', 'zoomLabel', 'breathFill', 'crosshair',
     'scope', 'scopeZoom', 'kills', 'notices', 'prompt', 'hitmarker', 'radar', 'pause', 'start',
-    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel',
+    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip',
   ]) {
     el[id] = $(id);
   }
@@ -67,8 +67,9 @@ export function hud(d) {
   setText(el.weaponName, d.weaponName);
   setText(el.ammo, `${d.loaded}`);
   setText(el.reserve, `/ ${d.reserve}`);
+  el.ammo.classList.toggle('low', d.mag > 0 && d.loaded <= Math.ceil(d.mag * 0.25));
   setText(el.zoomLabel, d.zoomLabel);
-  setText(el.reloadLabel, d.reloading ? 'RELOADING' : '');
+  setText(el.reloadLabel, d.reloading ? `RELOADING ${Math.round(d.reloadPct * 100)}%` : '');
   el.breathFill.style.transform = `scaleX(${d.breath})`;
   el.breathFill.classList.toggle('active', d.breathing);
   setVisible(el.crosshair, !d.scoped);
@@ -127,8 +128,13 @@ export function notify(text, cls = '', html = false) {
 }
 
 let killTimer = null;
-export function killText(text, head) {
-  el.kills.textContent = text;
+export function killText(text, head, flavor = '') {
+  const main = document.createElement('div');
+  main.textContent = text;
+  const line = document.createElement('div');
+  line.className = 'flavor';
+  line.textContent = flavor;
+  el.kills.replaceChildren(main, line);
   el.kills.className = head ? 'show head' : 'show';
   clearTimeout(killTimer);
   killTimer = setTimeout(() => (el.kills.className = ''), 1800);
@@ -151,6 +157,7 @@ export function prompt(text) {
 }
 
 export function setPaused(on) {
+  if (on && el.tip) el.tip.textContent = `Tip: ${TIPS[Math.floor(Math.random() * TIPS.length)]}`;
   setVisible(el.pause, on);
 }
 
@@ -181,13 +188,20 @@ function renderBase() {
   }
   const money = `<div class="bar">Money <b>$${state.money}</b></div>`;
   let html = '';
-  if (baseTab === 'armory') html = money + armory();
-  if (baseTab === 'workshop') html = money + workshop();
-  if (baseTab === 'trader') html = money + trader();
-  if (baseTab === 'contracts') html = money + contracts();
+  if (baseTab === 'armory') html = money + `<p class="desc">${FLAVOR.armory}</p>` + armory();
+  if (baseTab === 'workshop') html = money + `<p class="desc">${FLAVOR.workshop}</p>` + workshop();
+  if (baseTab === 'trader') html = money + `<p class="desc">${FLAVOR.trader}</p>` + trader();
+  if (baseTab === 'contracts') html = money + `<p class="desc">${FLAVOR.contracts}</p>` + contracts();
   if (baseTab === 'save') html = money + saveTab();
   el.baseBody.innerHTML = html;
 }
+
+const FLAVOR = {
+  armory: 'Everything you have put together so far, racked and oiled. Equip one, or tune it.',
+  workshop: 'Press salvage into rounds, and bolt on whatever you have scraped together.',
+  trader: 'Sell salvage for cash. He does not ask where it came from.',
+  contracts: 'Jobs left on the board by people who used to run this town.',
+};
 
 function armory() {
   return `<div class="grid">${WEAPON_ORDER.map(weaponCard).join('')}</div>`;

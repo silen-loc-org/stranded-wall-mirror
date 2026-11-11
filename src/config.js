@@ -15,6 +15,7 @@ export const AMMO = {
 
 export const WEAPONS = {
   hunter: {
+    action: 'bolt',
     name: 'Hunting Rifle',
     desc: 'Bolt-action. Your starting rifle. Reliable headshots.',
     ammo: '308',
@@ -49,6 +50,7 @@ export const WEAPONS = {
     cost: { money: 600, steel: 8, powder: 6, scrap: 10 },
   },
   ghost: {
+    action: 'bolt',
     name: 'Ghost .22 Suppressed',
     desc: 'Subsonic and suppressed. Shots do not alert nearby zombies.',
     ammo: '22',
@@ -84,6 +86,7 @@ export const WEAPONS = {
     cost: { money: 900, scrap: 20, powder: 10, steel: 4 },
   },
   lrm: {
+    action: 'bolt',
     name: 'LRM-50 Magnum',
     desc: 'Heavy .50 BMG. Hits hard at extreme range.',
     ammo: '50',
@@ -186,6 +189,7 @@ export const ZOMBIES = {
     lean: 0.28,
     bulk: 1,
     eye: 0xd9ff66,
+    lines: ['Down.', 'Another one for the pile.', 'Never even turned around.', 'Slow ones are easy.'],
   },
   runner: {
     name: 'Runner',
@@ -200,6 +204,7 @@ export const ZOMBIES = {
     lean: 0.5,
     bulk: 0.85,
     eye: 0xff4a3a,
+    lines: ['Sprinter down.', 'Too fast to keep up.', 'That one will not run again.'],
   },
   brute: {
     name: 'Brute',
@@ -214,6 +219,7 @@ export const ZOMBIES = {
     lean: 0.12,
     bulk: 1.4,
     eye: 0xffa030,
+    lines: ['Big one down.', 'That was a lot of body.', 'Heavy. Not heavy enough.'],
   },
 };
 
@@ -233,3 +239,17 @@ export const START = {
   resources: { scrap: 6, powder: 4, steel: 0, optics: 0 },
   ammo: { '308': 10, '22': 0, '556': 0, '50': 0, cell: 0 },
 };
+
+// Shown on the pause screen. Short, practical, and a bit of the mood.
+export const TIPS = [
+  'Hold Shift while scoped to steady your breath. It recharges when you let go.',
+  'Bullets drop with distance. Aim high on long shots, or buy a better scope.',
+  'Headshots pay double and hit hardest.',
+  'Gunshots carry about 220 m. Suppressed weapons do not wake anyone.',
+  'The dead cannot touch you. Take your time.',
+  'Brutes soak up 220 damage. Bring the LRM.',
+  'A kill at 250 m pays about twice what the same kill pays at point-blank range.',
+  'Sell salvage you do not need at the trader. Mods are what make the difference.',
+  'The Radar Dish shows zombies within 300 m.',
+  'A shot makes nearby zombies turn toward the sound and freeze for a while.',
+];

@@ -583,3 +583,34 @@ button.big {
   gap: 3px;
   margin-right: 8px;
 }
+
+#kills .flavor {
+  font-size: 15px;
+  font-weight: 400;
+  font-style: italic;
+  opacity: 0.85;
+  margin-top: 2px;
+  text-align: center;
+}
+
+#ammo.low {
+  color: #ff6b5a;
+  animation: lowAmmo 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes lowAmmo {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+.panel .tip {
+  margin-top: 18px;
+  font-size: 14px;
+  font-style: italic;
+  opacity: 0.8;
+  min-height: 1.4em;
+}

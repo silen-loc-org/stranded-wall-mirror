@@ -8,33 +8,53 @@ import * as audio from './audio.js';
 import * as ui from './ui.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
-import { WEAPON_ORDER } from './config.js';
+import { WEAPON_ORDER, TIPS } from './config.js';
+import { createAtmosphere, HORIZON } from './atmosphere.js';
 
 const WORKBENCH = { x: -6.5, z: -4 };
 const SENS = 0.0022;
-const SKY = 0xa9b8c4;
+// Shadows are the costliest thing here; set this to false on weak GPUs.
+const SHADOWS = true;
 
 eco.load();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = SHADOWS;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const canvas = renderer.domElement;
 canvas.id = 'game';
 document.body.prepend(canvas);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.fog = new THREE.Fog(SKY, 70, 380);
+scene.fog = new THREE.Fog(HORIZON, 60, 340);
+const atmosphere = createAtmosphere(scene);
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
-scene.add(new THREE.HemisphereLight(0xdde8ff, 0x8a7f70, 1.2));
-const sun = new THREE.DirectionalLight(0xffe2b8, 1.1);
-sun.position.set(120, 200, 80);
+scene.add(new THREE.HemisphereLight(0xd6e0ee, 0x7d7262, 1.9));
+// Low warm sun, so buildings and cars throw long shadows across the streets.
+const SUN_DIR = new THREE.Vector3(0.55, 0.8, 0.3).normalize();
+const sun = new THREE.DirectionalLight(0xffdcae, 1.3);
+sun.castShadow = SHADOWS;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -60;
+sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60;
+sun.shadow.camera.bottom = -60;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 400;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
+scene.add(sun.target);
 
-city.buildCity(scene);
+const cityMesh = city.buildCity(scene);
+cityMesh.castShadow = SHADOWS;
+cityMesh.receiveShadow = true;
 
 ui.init({
   onEquip: (id) => combat.equip(id),
@@ -165,6 +185,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  audio.tickAmbient(dt);
 
   if (fpsEl) {
     fpsFrames++;
@@ -191,16 +212,21 @@ function frame(now) {
   pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(pv);
   zombies.update(dt, player, isVisible);
+  atmosphere.update(dt, player);
+  sun.target.position.set(player.x, 0, player.z);
+  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 160);
 
   const s = combat.stats;
   ui.hud({
     weaponName: s.name,
     loaded: combat.loaded[combat.current],
+    mag: s.mag,
     reserve: state.ammo[s.ammo] ?? 0,
     zoomLabel: combat.scoped ? `${combat.zoom}× scope` : 'Hip fire',
     zoom: combat.zoom,
     scoped: combat.scoped,
     reloading: combat.reloadT > 0,
+    reloadPct: combat.reloadT > 0 ? 1 - combat.reloadT / combat.reloadTotal : 0,
     breath: combat.breathMax ? combat.breath / combat.breathMax : 0,
     breathing: combat.breathing,
     radar: state.upgrades.radar,
