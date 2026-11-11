@@ -55,8 +55,7 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
   bins, trees, manholes and road patches. The top-floor base has a planked floor, beams, a workbench with
   drawers, tools and a pegboard, a rifle cabinet, sandbags on the sniper table and a wall map.
 
-- A dusk sky with a warm horizon that the fog blends into. Low sun with shadows, and dust
-  drifting in the light around you.
+- A dusk sky with a warm horizon that the fog blends into. Low sun with shadows.
 
 **Sound** (all procedural, through a shared reverb)
 - Each weapon has its own report. Bolt guns cycle the bolt, reloads click the magazine out and
@@ -120,7 +119,7 @@ src/main.js           Entry point: renderer, lights and shadows, input, game loo
 src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts, pause tips
 src/city.js           Procedural city, building shells, collision grid, cars
 src/detail.js         Facade, street, roof, interior and car decoration
-src/atmosphere.js     Sky dome, fog colour and drifting dust motes
+src/atmosphere.js     Sky dome and fog colour
 src/particles.js      Casings, debris, dust puffs and blood spray
 src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres, falls and blood pools
 src/player.js         First-person movement with wall collision
