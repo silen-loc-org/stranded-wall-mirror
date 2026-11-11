@@ -281,11 +281,13 @@ export function groundAt(x, z, feet) {
 
 // Outside stairs, deck -> roof only: a landing on the east wall at deck height
 // (reached through a door in the wall), then one flight of small rises up to
-// the open roof deck. Nothing goes down to the ground, and every pad is
-// entered from its neighbour, so there are no gaps for groundAt to fall through.
+// the open roof deck. The flight ends inside the roof's footprint, so you step
+// straight onto the roof instead of into a corner. Nothing goes down to the
+// ground, and every pad is entered from its neighbour, so there are no gaps
+// for groundAt to fall through.
 const LANDING_Z = [-0.9, 1.2];
-const FLIGHT_STEPS = 12;
-const FLIGHT_RUN = 0.5;
+const FLIGHT_STEPS = 9;
+const FLIGHT_RUN = 0.35;
 
 function buildOutsideStairs(b) {
   const deck = 2 * STOREY;
@@ -311,7 +313,11 @@ function buildOutsideStairs(b) {
   }
 
   // Roof deck (third floor), open to the sky; parapet stops where the stairs arrive.
+  const flightTop = lz1 + FLIGHT_STEPS * FLIGHT_RUN;
   walkPads.push({ x0: b.x0 - 0.2, x1: b.x1 + 0.2, z0: b.z0 - 0.2, z1: b.z1 + 0.2, h0: roof, h1: roof });
+  // Where the flight arrives, the roof reaches out to the stair rail, so the top step opens onto the roof.
+  walkPads.push({ x0: b.x1 - 0.2, x1: xOut, z0: flightTop, z1: b.z1 + 0.2, h0: roof, h1: roof });
+  solidBox(xOut, roof, flightTop, xOut + 0.1, roof + 1, b.z1 + 0.2, PARAPET_HEX);
   solidBox(b.x0 - 0.3, roof, b.z0 - 0.3, b.x1 + 0.3, roof + 1, b.z0 - 0.2, PARAPET_HEX);
   solidBox(b.x0 - 0.3, roof, b.z0 - 0.2, b.x0 - 0.2, roof + 1, b.z1 + 0.2, PARAPET_HEX);
   // Runs out to the stair rail so the top of the flight has no open end.
