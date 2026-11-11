@@ -317,6 +317,7 @@ function buildOutsideStairs(b) {
   walkPads.push({ x0: b.x0 - 0.2, x1: b.x1 + 0.2, z0: b.z0 - 0.2, z1: b.z1 + 0.2, h0: roof, h1: roof });
   // Where the flight arrives, the roof reaches out to the stair rail, so the top step opens onto the roof.
   walkPads.push({ x0: b.x1 - 0.2, x1: xOut, z0: flightTop, z1: b.z1 + 0.2, h0: roof, h1: roof });
+  box(b.x1 - 0.2, roof - 0.2, flightTop, xOut, roof, b.z1 + 0.2, ROOF);
   solidBox(xOut, roof, flightTop, xOut + 0.1, roof + 1, b.z1 + 0.2, PARAPET_HEX);
   solidBox(b.x0 - 0.3, roof, b.z0 - 0.3, b.x1 + 0.3, roof + 1, b.z0 - 0.2, PARAPET_HEX);
   solidBox(b.x0 - 0.3, roof, b.z0 - 0.2, b.x0 - 0.2, roof + 1, b.z1 + 0.2, PARAPET_HEX);
