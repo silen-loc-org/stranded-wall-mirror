@@ -112,8 +112,10 @@ export function decorateBuilding(api, b) {
         for (const c of windowCenters(L)) {
           facadeSlab(b, side, c - 0.8, v0, c - 0.74, v1, -0.12, 0.03, TRIM, api.box);
           facadeSlab(b, side, c + 0.74, v0, c + 0.8, v1, -0.12, 0.03, TRIM, api.box);
-          facadeBox(b, side, c - 0.95, v0 - 0.12, c + 0.95, v0, 0.14, TRIM, api.box);
-          facadeBox(b, side, c - 0.95, v1, c + 0.95, v1 + 0.14, 0.1, TRIM, api.box);
+          // Start at the wall face (d0 = 0, not facadeBox's -0.02): the -0.02 overlap
+          // put the sill top / lintel underside coplanar with the wall's -> z-fighting.
+          facadeSlab(b, side, c - 0.95, v0 - 0.12, c + 0.95, v0, 0, 0.14, TRIM, api.box);
+          facadeSlab(b, side, c - 0.95, v1, c + 0.95, v1 + 0.14, 0, 0.1, TRIM, api.box);
           if (rng() < 0.25) facadeBox(b, side, c - 0.9, v0 - 0.22, c + 0.9, v0 - 0.12, 0.3, PLANTER, api.box);
           if (rng() < 0.2) {
             const sh = SHUTTERS[Math.floor(rng() * SHUTTERS.length)];
