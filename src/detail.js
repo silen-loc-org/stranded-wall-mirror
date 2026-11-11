@@ -290,6 +290,36 @@ export function decorateCar(api, x, z, along, hex) {
   }
 }
 
+// Open roof deck (third floor): crates, planters, a picnic table and a lantern.
+// Everything the player can bump into is solid so it doesn't clip.
+export function decorateRoof(api, b, solidBox, y) {
+  const CRATE = 0x7a5a36;
+  const CRATE_TOP = 0x8f6d44;
+  const TUB = 0x5a4a3a;
+  const LEAF_TOP = [0x3f6e33, 0x4c7f3c, 0x35592b];
+
+  const crate = (x, z, ly) => solidBox(x, y + ly, z, x + 1, y + ly + 0.9, z + 1, CRATE);
+  crate(-6, -4, 0);
+  crate(-4.8, -4, 0);
+  crate(-5.4, -4, 0.9);
+  crate(-6, -2.6, 0);
+
+  const planter = (x, z, i) => {
+    solidBox(x, y, z, x + 1.4, y + 0.6, z + 0.6, TUB);
+    ball(api, x + 0.7, y + 1.05, z + 0.3, 0.5, LEAF_TOP[i % LEAF_TOP.length]);
+  };
+  planter(-8.2, 2.5, 0);
+  planter(-8.2, 4.2, 1);
+  planter(6.4, -6.0, 2);
+
+  solidBox(-1.0, y + 0.75, -0.6, 1.0, y + 0.85, 0.6, WOOD);
+  solidBox(-0.9, y, -0.5, -0.8, y + 0.75, 0.5, DARK_METAL);
+  solidBox(0.8, y, -0.5, 0.9, y + 0.75, 0.5, DARK_METAL);
+
+  solidBox(2.6, y, -3.4, 2.7, y + 2.4, -3.3, DARK_METAL);
+  ball(api, 2.65, y + 2.5, -3.35, 0.2, LAMP, 10);
+}
+
 export function decorateInterior(api, b, solidBox) {
   const rng = detailRng(4242);
   const T = 2 * STOREY;

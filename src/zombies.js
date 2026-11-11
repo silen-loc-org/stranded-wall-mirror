@@ -148,7 +148,7 @@ export class Zombies {
   constructor(scene) {
     this.scene = scene;
     this.list = [];
-    this.target = 70;
+    this.target = 110;
     this.types = Object.keys(ZOMBIES);
   }
 

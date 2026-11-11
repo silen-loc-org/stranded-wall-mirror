@@ -191,7 +191,7 @@ export class Combat {
     const dir = forward(yaw, pitch);
     this.recoil = Math.min(0.08, this.recoil + 0.012 * Math.min(1, s.damage / 150) + 0.003);
     const v = dir.multiplyScalar(s.velocity);
-    const origin = new THREE.Vector3(this.player.x, this.player.feet + this.player.eye, this.player.z);
+    const origin = new THREE.Vector3(this.player.x, this.player.viewFeet + this.player.eye, this.player.z);
     const mesh = new THREE.Mesh(bulletGeo, bulletMat);
     mesh.position.copy(origin);
     this.scene.add(mesh);

@@ -12,6 +12,7 @@ export class Player {
     this.x = 3;
     this.z = 0;
     this.feet = START_FEET;
+    this.viewFeet = START_FEET;
     this.yaw = Math.PI;
     this.pitch = 0;
     this.eye = EYE;
@@ -50,12 +51,14 @@ export class Player {
       if (!blockedAt(this.x, nz, RADIUS, this.feet, this.feet + 1.8)) this.z = nz;
     }
     this.feet = groundAt(this.x, this.z, this.feet);
+    // Ease the camera over stair treads so each step doesn't snap the view.
+    this.viewFeet += (this.feet - this.viewFeet) * Math.min(1, dt * 12);
     return { moving, sprinting };
   }
 
   applyCamera(pitchAdd = 0, yawAdd = 0) {
     const c = this.camera;
-    c.position.set(this.x, this.feet + this.eye, this.z);
+    c.position.set(this.x, this.viewFeet + this.eye, this.z);
     c.rotation.x = this.pitch + pitchAdd;
     c.rotation.y = this.yaw + yawAdd;
   }

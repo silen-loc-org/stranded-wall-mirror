@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { decorateBuilding, decorateStreets, decorateInterior, decorateCar } from './detail.js';
+import { decorateBuilding, decorateStreets, decorateInterior, decorateRoof, decorateCar } from './detail.js';
 
 export const STOREY = 3.5;
 export const LOT = 36;
@@ -16,6 +16,9 @@ const ASPHALT = 0x2e2e31;
 const CAR_COLORS = [0x8c1d18, 0x1d3a6b, 0xcfcfcf, 0x2b2b2b, 0x6d7a3a, 0xb08b2e];
 const PLAYER_B = { x0: -9, x1: 9, z0: -7, z1: 7, storeys: 3 };
 const STEP = 0.6;
+const STEP_HEX = 0x8f8a82;
+const RAIL_HEX = 0x4a4a4a;
+const PARAPET_HEX = 0x6b6358;
 export const walkPads = [];
 
 export const solids = [];
@@ -172,7 +175,7 @@ function addFacade(b, side, hex, enabled) {
   const alongX = side === 'n' || side === 's';
   const L = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
   const H = b.storeys * STOREY;
-  const rects = facadeRects(L, H, windowOpenings(L, b.storeys, enabled));
+  const rects = facadeRects(L, H, [...windowOpenings(L, b.storeys, enabled), ...(b.doors?.[side] ?? [])]);
   for (const [u0, v0, u1, v1] of rects) {
     if (alongX) {
       const z0 = side === 'n' ? b.z1 - WALL_T : b.z0;
@@ -276,10 +279,53 @@ export function groundAt(x, z, feet) {
   return best;
 }
 
+// Outside stairs, deck -> roof only: a landing on the east wall at deck height
+// (reached through a door in the wall), then one flight of small rises up to
+// the open roof deck. Nothing goes down to the ground, and every pad is
+// entered from its neighbour, so there are no gaps for groundAt to fall through.
+const LANDING_Z = [-0.9, 1.2];
+const FLIGHT_STEPS = 12;
+const FLIGHT_RUN = 0.5;
+
+function buildOutsideStairs(b) {
+  const deck = 2 * STOREY;
+  const roof = b.storeys * STOREY + 0.3;
+  const xIn = b.x1 - WALL_T;
+  const xOut = b.x1 + 1.4;
+  const [lz0, lz1] = LANDING_Z;
+
+  walkPads.push({ x0: xIn, x1: xOut, z0: lz0, z1: lz1, h0: deck, h1: deck });
+  box(b.x1, deck - 0.2, lz0, xOut, deck, lz1, STEP_HEX);
+  solidBox(xIn, deck, lz0 - 0.1, xOut + 0.1, deck + 1, lz0, RAIL_HEX);
+  solidBox(xOut, deck, lz0, xOut + 0.1, deck + 1, lz1, RAIL_HEX);
+  for (const z of [lz0 + 0.1, lz1 - 0.1]) box(b.x1 + 0.6, 0, z - 0.1, b.x1 + 0.8, deck - 0.2, z + 0.1, STEP_HEX);
+
+  const rise = (roof - deck) / FLIGHT_STEPS;
+  for (let k = 1; k <= FLIGHT_STEPS; k++) {
+    const z0 = lz1 + (k - 1) * FLIGHT_RUN;
+    const z1 = z0 + FLIGHT_RUN;
+    const h = deck + k * rise;
+    walkPads.push({ x0: xIn, x1: xOut, z0, z1, h0: h, h1: h });
+    box(b.x1, h - 0.2, z0, xOut, h, z1, STEP_HEX);
+    solidBox(xOut, h, z0, xOut + 0.1, h + 1, z1, RAIL_HEX);
+  }
+
+  // Roof deck (third floor), open to the sky; parapet stops where the stairs arrive.
+  walkPads.push({ x0: b.x0 - 0.2, x1: b.x1 + 0.2, z0: b.z0 - 0.2, z1: b.z1 + 0.2, h0: roof, h1: roof });
+  solidBox(b.x0 - 0.3, roof, b.z0 - 0.3, b.x1 + 0.3, roof + 1, b.z0 - 0.2, PARAPET_HEX);
+  solidBox(b.x0 - 0.3, roof, b.z0 - 0.2, b.x0 - 0.2, roof + 1, b.z1 + 0.2, PARAPET_HEX);
+  // Runs out to the stair rail so the top of the flight has no open end.
+  solidBox(b.x0 - 0.3, roof, b.z1 + 0.2, xOut + 0.1, roof + 1, b.z1 + 0.3, PARAPET_HEX);
+  solidBox(b.x1 + 0.2, roof, b.z0 - 0.2, b.x1 + 0.3, roof + 1, lz1, PARAPET_HEX);
+  decorateRoof(detailApi, b, solidBox, roof);
+}
+
 function buildPlayerBuilding() {
   const b = playerBuilding;
   const partH = STOREY * b.storeys;
   const top = 2 * STOREY;
+  // East wall door at deck level, between the two upper-storey windows (z -0.6..0.6).
+  b.doors = { e: [[6.4, top, 7.6, top + 2.0]] };
   buildShell(b, () => 0.5);
   solidBox(-1 - WALL_T / 2, 0, -7, -1 + WALL_T / 2, partH, -2, 0x8a7f72);
   solidBox(-1 - WALL_T / 2, 0, 2, -1 + WALL_T / 2, partH, 7, 0x8a7f72);
@@ -293,6 +339,7 @@ function buildPlayerBuilding() {
   solidBox(-8.6, top, 3.5, -7.4, top + 2.0, 4.7, 0x35404a);
   solidBox(3.6, top, 5.0, 5.4, top + 0.9, 6.0, 0x4a3b2c);
   decorateInterior(detailApi, b, solidBox);
+  buildOutsideStairs(b);
   buildings.push(b);
 }
 
