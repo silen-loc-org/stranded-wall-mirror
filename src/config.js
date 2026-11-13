@@ -234,6 +234,35 @@ export const CONTRACTS = [
   { id: 'c8', text: 'Fire 200 shots', metric: 'shots', target: 200, reward: { money: 600, scrap: 15 } },
 ];
 
+// Prestige: after you win, start a new run. You get points to spend on perks, and zombies
+// get weaker with each level.
+export const PRESTIGE = {
+  points: 3, // points earned per prestige
+  hpCut: 0.05, // zombies lose this share of their HP per level...
+  maxHpCut: 0.4, // ...up to this much.
+};
+
+// Perks bought with prestige points. They apply at the start of every run after you buy them.
+// `weapon` and `upgrade` grant an item owned from the start; `cash` and `ammo` add per level.
+export const PERKS = {
+  dmr: { name: 'DMR-7 Marksman', desc: 'Start every run owning the DMR-7.', cost: 2, max: 1, weapon: 'dmr' },
+  carbine: { name: 'AR Carbine 5.56', desc: 'Start every run owning the AR Carbine.', cost: 2, max: 1, weapon: 'carbine' },
+  ghost: { name: 'Ghost .22 Suppressed', desc: 'Start every run owning the Ghost .22.', cost: 3, max: 1, weapon: 'ghost' },
+  lrm: { name: 'LRM-50 Magnum', desc: 'Start every run owning the LRM-50.', cost: 4, max: 1, weapon: 'lrm' },
+  railgun: { name: 'Prototype Railgun', desc: 'Start every run owning the Railgun.', cost: 6, max: 1, weapon: 'railgun' },
+  radar: { name: 'Radar Dish', desc: 'Start every run with the Radar Dish installed.', cost: 2, max: 1, upgrade: 'radar' },
+  reloadBench: { name: 'Reloading Bench', desc: 'Start every run with the Reloading Bench installed.', cost: 2, max: 1, upgrade: 'reloadBench' },
+  tripod: { name: 'Tripod Mount', desc: 'Start every run with the Tripod Mount installed.', cost: 2, max: 1, upgrade: 'tripod' },
+  cash: { name: 'Head start', desc: '+$400 starting cash per level.', cost: 1, max: 3, cash: 400 },
+  ammo: { name: 'Stocked', desc: '+10 rounds of every ammo type at the start, per level.', cost: 1, max: 3, ammo: 10 },
+};
+
+// The pill table in the sniper nest. Taking the pill starts the game over.
+export const PILL = { x: 1.4, z: -1.4 };
+
+// Kills needed to win the map. The intro text in index.html says 50; update it too if this changes.
+export const WIN_KILLS = 50;
+
 export const START = {
   money: 300,
   resources: { scrap: 6, powder: 4, steel: 0, optics: 0 },

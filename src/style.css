@@ -53,6 +53,13 @@ canvas#game {
   margin-top: 2px;
 }
 
+#goal {
+  font-size: 13px;
+  opacity: 0.85;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 #fps {
   position: absolute;
   top: 90px;
@@ -613,4 +620,69 @@ button.big {
   font-style: italic;
   opacity: 0.8;
   min-height: 1.4em;
+}
+
+.panel.settings {
+  max-width: 640px;
+}
+
+.panel.settings header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.panel.settings h2 {
+  margin: 0;
+  color: #9fe870;
+}
+
+.setting-group {
+  margin: 16px 0 4px;
+  color: #9fe870;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid #2f3b36;
+  cursor: pointer;
+}
+
+.setting .control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.setting input[type='range'] {
+  width: 200px;
+  accent-color: #9fe870;
+}
+
+.setting output {
+  width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.setting input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #9fe870;
+}
+
+.setting select {
+  background: #24302b;
+  color: #e8efe6;
+  border: 1px solid #3c5148;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
 }

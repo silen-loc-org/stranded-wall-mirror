@@ -14,6 +14,7 @@
       <div id="topLeft">
         <div id="money">$0</div>
         <div id="res"></div>
+        <div id="goal"></div>
       </div>
       <div id="notices"></div>
       <div id="crosshair"></div>
@@ -40,6 +41,12 @@
           wandering the road, and in the blocks beyond. Snipe them for cash and salvage, then go to the
           <b>workbench</b> in the top-floor west room to craft, upgrade and sell.
         </p>
+        <p><b>Goal: kill 50 zombies and the street is clear.</b></p>
+        <p>
+          Be careful with your <b>ammo</b> and your <b>resources</b>. Every round costs salvage to craft, and a missed shot
+          is gone for good. Spend your cash and scrap on the wrong gun and you will run dry long before you reach 50 kills.
+          Every kill is a step toward the win, so make each shot count.
+        </p>
         <ul class="controls">
           <li><b>WASD</b> move · <b>Mouse</b> look</li>
           <li><b>Left click</b> fire · <b>Right click</b> scope · <b>Mouse wheel</b> change magnification</li>
@@ -49,6 +56,22 @@
         <p class="small">Your building is safe. Nothing out there can reach the window. Everything else is for sale.</p>
         <p class="small">Headshots pay double. Long shots pay more. Bullets drop over distance, so aim high on long shots.</p>
         <button id="startBtn" class="big">Start</button>
+        <div class="row"><button id="settingsStart">Settings</button></div>
+      </div>
+    </div>
+
+    <div id="win" class="screen hidden">
+      <div class="panel center">
+        <h1>THE STREET IS CLEAR</h1>
+        <p>You have put down enough of them to clear the block. The rest can wait.</p>
+        <p class="small" id="winStats"></p>
+        <div class="row">
+          <button id="prestigeNow" class="big">Prestige</button>
+          <p class="small" id="prestigeInfo"></p>
+        </div>
+        <div class="row">
+          <button id="keepPlaying">Keep playing</button>
+        </div>
       </div>
     </div>
 
@@ -57,6 +80,23 @@
         <h2>Paused</h2>
         <p>Click to resume</p>
         <p class="tip" id="tip"></p>
+        <div class="row"><button id="settingsPause">Settings</button></div>
+        <div class="row">
+          <button id="prestigePause" class="hidden">Prestige</button>
+          <p class="small">Won the street? Start a new run with a head start.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings" class="screen hidden">
+      <div class="panel settings">
+        <header>
+          <h2>Settings</h2>
+          <button id="closeSettings">Back (Esc)</button>
+        </header>
+        <div id="settingsBody"></div>
+        <div class="row"><button id="resetSettings">Reset to defaults</button></div>
+        <p class="small">Settings are saved in this browser and kept when you reset progress.</p>
       </div>
     </div>
 
@@ -71,6 +111,7 @@
           <button data-tab="workshop">Workshop</button>
           <button data-tab="trader">Trader</button>
           <button data-tab="contracts">Contracts</button>
+          <button data-tab="prestige">Prestige</button>
           <button data-tab="save">Stats & Save</button>
         </nav>
         <div id="baseBody"></div>

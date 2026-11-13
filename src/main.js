@@ -8,22 +8,20 @@ import * as audio from './audio.js';
 import * as ui from './ui.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
-import { WEAPON_ORDER, TIPS } from './config.js';
+import { WEAPON_ORDER, TIPS, WIN_KILLS, PILL } from './config.js';
 import { createAtmosphere, HORIZON } from './atmosphere.js';
+import * as settings from './settings.js';
+import * as settingsMenu from './settingsMenu.js';
 
 const WORKBENCH = { x: -6.5, z: -4 };
 const SENS = 0.0022;
-// Shadows are the costliest thing here; set this to false on weak GPUs.
-const SHADOWS = true;
 
 eco.load();
+settings.load();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.15;
-renderer.shadowMap.enabled = SHADOWS;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const canvas = renderer.domElement;
 canvas.id = 'game';
@@ -34,12 +32,11 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.fog = new THREE.Fog(HORIZON, 60, 340);
 const atmosphere = createAtmosphere(scene);
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
+const camera = new THREE.PerspectiveCamera(settings.get('fov'), window.innerWidth / window.innerHeight, 0.05, 900);
 scene.add(new THREE.HemisphereLight(0xd6e0ee, 0x7d7262, 1.9));
 // Low warm sun, so buildings and cars throw long shadows across the streets.
 const SUN_DIR = new THREE.Vector3(0.55, 0.8, 0.3).normalize();
 const sun = new THREE.DirectionalLight(0xffdcae, 1.3);
-sun.castShadow = SHADOWS;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -60;
 sun.shadow.camera.right = 60;
@@ -53,7 +50,6 @@ scene.add(sun);
 scene.add(sun.target);
 
 const cityMesh = city.buildCity(scene);
-cityMesh.castShadow = SHADOWS;
 cityMesh.receiveShadow = true;
 
 ui.init({
@@ -71,6 +67,14 @@ let started = false;
 let holdFire = false;
 
 const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
+const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
+
+// The pill is the game's reset. Taking it wipes the save and starts the game over.
+function takePill() {
+  if (!confirm('Take the pill? This erases all progress and puts you back at the start.')) return;
+  eco.resetSave();
+  location.reload();
+}
 
 function resume() {
   const p = canvas.requestPointerLock();
@@ -82,6 +86,25 @@ document.getElementById('startBtn').addEventListener('click', () => {
   started = true;
   ui.setStart(false);
   resume();
+});
+
+document.getElementById('keepPlaying').addEventListener('click', () => {
+  ui.setWin(false);
+  resume();
+});
+
+// Starts the next prestige level. Reloads so combat and the HUD start clean from the new save.
+function startPrestige() {
+  if (!eco.prestige()) return;
+  location.reload();
+}
+
+document.getElementById('prestigeNow').addEventListener('click', startPrestige);
+
+document.getElementById('prestigePause').addEventListener('click', (e) => {
+  // Same as the win screen button, but from the pause menu, so ask first: this run's money and guns are lost.
+  e.stopPropagation();
+  if (confirm(`Start prestige ${state.prestige + 1}? Your current run's money and guns are lost.`)) startPrestige();
 });
 
 document.getElementById('pause').addEventListener('click', () => {
@@ -99,13 +122,15 @@ document.addEventListener('pointerlockchange', () => {
     ui.setPaused(false);
   } else {
     holdFire = false;
-    if (started && !ui.isBaseOpen()) ui.setPaused(true);
+    if (started && !ui.isBaseOpen() && !ui.isWinOpen()) ui.setPaused(true);
   }
 });
 
 document.addEventListener('mousemove', (e) => {
   if (!locked || ui.isBaseOpen()) return;
-  player.look(e.movementX, e.movementY, SENS * combat.sensMult());
+  const scopeMult = combat.scoped ? settings.get('scopeSensitivity') / 100 : 1;
+  const sens = SENS * (settings.get('sensitivity') / 100) * scopeMult * combat.sensMult();
+  player.look(e.movementX, settings.get('invertY') ? -e.movementY : e.movementY, sens);
 });
 
 document.addEventListener('mousedown', (e) => {
@@ -134,6 +159,10 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'Escape' && settingsMenu.isOpen()) {
+    settingsMenu.close();
+    return;
+  }
   if (e.code === 'Escape' && ui.isBaseOpen()) {
     ui.closeBase();
     resume();
@@ -145,6 +174,7 @@ document.addEventListener('keydown', (e) => {
     ui.openBase();
     document.exitPointerLock();
   }
+  if (e.code === 'KeyE' && nearPill()) takePill();
   const m = /^Digit([1-6])$/.exec(e.code);
   if (m) combat.equip(WEAPON_ORDER[Number(m[1]) - 1]);
 });
@@ -167,6 +197,14 @@ window.addEventListener('resize', () => {
 window.addEventListener('beforeunload', () => eco.save());
 setInterval(() => eco.save(), 30000);
 
+function winGame() {
+  const s = state.stats;
+  state.won = true;
+  eco.save();
+  document.exitPointerLock();
+  ui.showWin(`Kills ${s.kills} · Headshots ${s.headshots} · Longest kill ${s.longestKill} m · Money earned $${s.earned}`);
+}
+
 const frustum = new THREE.Frustum();
 const pv = new THREE.Matrix4();
 const probe = new THREE.Vector3();
@@ -175,14 +213,16 @@ const isVisible = (x, y, z) => {
   return frustum.containsPoint(probe);
 };
 
-const fpsEl = import.meta.env.DEV ? document.getElementById('fps') : null;
-if (fpsEl) fpsEl.classList.remove('hidden');
+const fpsEl = document.getElementById('fps');
 let fpsFrames = 0;
 let fpsSince = performance.now();
 
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  const cap = settings.get('frameCap');
+  // Skip this frame if the cap says it is too soon. The 1 ms slack keeps 60 Hz vsync from dropping frames.
+  if (cap && now - last < 1000 / cap - 1) return;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   audio.tickAmbient(dt);
@@ -208,6 +248,8 @@ function frame(now) {
     sprinting: mv.sprinting,
   });
 
+  if (started && !state.won && state.stats.kills >= WIN_KILLS) winGame();
+
   camera.updateMatrixWorld();
   pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(pv);
@@ -232,10 +274,26 @@ function frame(now) {
     radar: state.upgrades.radar,
   });
   ui.drawRadar(zombies.list, player, state.upgrades.radar);
-  ui.prompt(playing && nearWorkbench() ? '[E] Workbench' : null);
+  ui.prompt(playing && nearWorkbench() ? '[E] Workbench' : playing && nearPill() ? '[E] Take the pill' : null);
 
   renderer.render(scene, camera);
 }
+
+// Applies every setting now, and again whenever one changes.
+function applySettings() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * (settings.get('renderScale') / 100));
+  renderer.toneMappingExposure = 1.15 * (settings.get('brightness') / 100);
+  const shadows = settings.get('shadows');
+  renderer.shadowMap.enabled = shadows;
+  sun.castShadow = shadows;
+  cityMesh.castShadow = shadows;
+  audio.setVolume(settings.get('volume') / 100);
+  fpsEl.classList.toggle('hidden', !settings.get('showFps'));
+}
+
+settingsMenu.init();
+applySettings();
+settings.onChange(applySettings);
 
 ui.setPaused(false);
 requestAnimationFrame(frame);

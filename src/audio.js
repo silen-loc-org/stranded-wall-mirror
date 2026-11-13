@@ -4,8 +4,15 @@ let bus = null;
 let verb = null;
 let lastGroan = 0;
 let alarmT = 40;
+let volume = 0.9;
 
 const rand = (a, b) => a + Math.random() * (b - a);
+
+// Master volume, 0 to 1. Takes effect right away and again when audio starts.
+export function setVolume(v) {
+  volume = v * 0.9;
+  if (bus) bus.gain.value = volume;
+}
 
 export function initAudio() {
   if (ctx) {
@@ -28,7 +35,7 @@ export function initAudio() {
   comp.ratio.value = 3;
   comp.connect(ctx.destination);
   bus = ctx.createGain();
-  bus.gain.value = 0.9;
+  bus.gain.value = volume;
   bus.connect(comp);
 
   // Room-style reverb. Shots and impacts send a share of their signal into it,

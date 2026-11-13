@@ -5,6 +5,7 @@ import { segmentSolidHit } from './city.js';
 import { PARTS } from './zombies.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
+import * as settings from './settings.js';
 import { icon } from './icons.js';
 import { buildViewModel, animateViewModel } from './viewmodels.js';
 import { Particles } from './particles.js';
@@ -12,7 +13,6 @@ import { Particles } from './particles.js';
 const G = 9.81;
 const ZERO_RANGE = 150;
 const BASE_SWAY = 0.0012;
-const BASE_FOV = 70;
 const MAX_BULLET_LIFE = 6;
 
 export function weaponStats(id) {
@@ -45,7 +45,7 @@ export function weaponStats(id) {
 }
 
 export function fovFor(zoom) {
-  const t = Math.tan((BASE_FOV * Math.PI) / 360) / zoom;
+  const t = Math.tan((settings.get('fov') * Math.PI) / 360) / zoom;
   return (2 * Math.atan(t) * 180) / Math.PI;
 }
 
@@ -257,7 +257,7 @@ export class Combat {
     this.recoil *= Math.exp(-dt * 9);
 
     this.zoom = this.scoped ? s.zoom[this.zoomIdx] : 1;
-    const fov = this.zoom > 1 ? fovFor(this.zoom) : BASE_FOV;
+    const fov = this.zoom > 1 ? fovFor(this.zoom) : settings.get('fov');
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
