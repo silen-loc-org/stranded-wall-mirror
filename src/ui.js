@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS } from './config.js';
+import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS, PERKS, PRESTIGE } from './config.js';
 import { icon } from './icons.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
@@ -208,6 +208,7 @@ function renderBase() {
   if (baseTab === 'workshop') html = money + `<p class="desc">${FLAVOR.workshop}</p>` + workshop();
   if (baseTab === 'trader') html = money + `<p class="desc">${FLAVOR.trader}</p>` + trader();
   if (baseTab === 'contracts') html = money + `<p class="desc">${FLAVOR.contracts}</p>` + contracts();
+  if (baseTab === 'prestige') html = money + `<p class="desc">${FLAVOR.prestige}</p>` + prestigeTab();
   if (baseTab === 'save') html = money + saveTab();
   el.baseBody.innerHTML = html;
 }
@@ -217,6 +218,7 @@ const FLAVOR = {
   workshop: 'Press salvage into rounds, and bolt on whatever you have scraped together.',
   trader: 'Sell salvage for cash. He does not ask where it came from.',
   contracts: 'Jobs left on the board by people who used to run this town.',
+  prestige: 'Win the street and you leave with prestige points. Spend them here on perks that every later run starts with.',
 };
 
 function armory() {
@@ -283,6 +285,24 @@ function contracts() {
   }).join('');
 }
 
+function prestigeTab() {
+  const head = `<div class="bar">Prestige <b>${state.prestige}</b> · Points <b>${state.points}</b></div>`;
+  const perks = Object.entries(PERKS)
+    .map(([id, p]) => {
+      const lvl = eco.perkLevel(id);
+      const maxed = lvl >= p.max;
+      const label = p.max > 1 ? ` ${lvl}/${p.max}` : '';
+      return `<div class="mod"><span><b>${p.name}</b>${label} — ${p.desc}</span>${
+        maxed ? '<span class="tag ok">Owned</span>' : btn(`Buy — ${p.cost} pts`, `perk:${id}`, state.points < p.cost)
+      }</div>`;
+    })
+    .join('');
+  const note = state.won
+    ? `<p class="small">Prestige from the win screen or the pause menu.</p>`
+    : `<p class="small">Win the street (${WIN_KILLS} kills) to earn ${PRESTIGE.points} points.</p>`;
+  return head + perks + note;
+}
+
 function saveTab() {
   const s = state.stats;
   return `<div class="card"><p class="stats">Kills ${s.kills} (walkers ${s.kills_walker || 0}, runners ${s.kills_runner || 0}, brutes ${s.kills_brute || 0}) · Headshots ${s.headshots} · Longest kill ${s.longestKill} m · Shots ${s.shots} · Total earned $${s.earned}</p>
@@ -324,6 +344,10 @@ function act(a) {
       msg = ok ? `Sold for $${gain}` : 'Nothing to sell';
       break;
     }
+    case 'perk':
+      ok = eco.buyPerk(p1);
+      msg = ok ? `${PERKS[p1].name} bought` : 'Not enough points';
+      break;
     case 'claim':
       ok = eco.claimContract(p1);
       msg = ok ? 'Contract complete! Reward received.' : '';

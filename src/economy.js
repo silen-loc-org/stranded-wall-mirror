@@ -1,24 +1,35 @@
-import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO, PRESTIGE } from './config.js';
+import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO, PRESTIGE, PERKS } from './config.js';
 
 const SAVE_KEY = 'zombie-sniper-save-v1';
 
-// A new run. `prestige` is the level it starts at: each level adds starting cash and salvage.
-function freshState(prestige = 0) {
+// A new run. `meta` carries what survives a prestige: the level, unspent points and bought perks.
+function freshState(meta = { prestige: 0, points: 0, perks: {} }) {
   const owned = { hunter: true };
   const mods = {};
   for (const id of Object.keys(WEAPONS)) {
     mods[id] = { barrel: 0, trigger: 0, stock: 0, scope: 0, mag: 0 };
   }
-  const resources = { ...START.resources };
-  for (const k of Object.keys(resources)) resources[k] += prestige * PRESTIGE.salvage;
+  const upgrades = {};
+  const ammo = { ...START.ammo };
+  let money = START.money;
+  for (const [id, lvl] of Object.entries(meta.perks)) {
+    const perk = PERKS[id];
+    if (!perk || !lvl) continue;
+    if (perk.weapon) owned[perk.weapon] = true;
+    if (perk.upgrade) upgrades[perk.upgrade] = true;
+    if (perk.cash) money += perk.cash * lvl;
+    if (perk.ammo) for (const k of Object.keys(ammo)) ammo[k] += perk.ammo * lvl;
+  }
   return {
-    prestige,
-    money: START.money + prestige * PRESTIGE.money,
-    resources,
-    ammo: { ...START.ammo },
+    prestige: meta.prestige,
+    points: meta.points,
+    perks: { ...meta.perks },
+    money,
+    resources: { ...START.resources },
+    ammo,
     owned,
     mods,
-    upgrades: {},
+    upgrades,
     equipped: 'hunter',
     stats: {
       kills: 0,
@@ -72,13 +83,31 @@ export function hpMult() {
 export function prestigeSummary() {
   const next = state.prestige + 1;
   const cut = Math.round(Math.min(PRESTIGE.maxHpCut, next * PRESTIGE.hpCut) * 100);
-  return `Next run: +$${PRESTIGE.money} starting cash, +${PRESTIGE.salvage} of each salvage, zombies ${cut}% weaker`;
+  return `Earn ${PRESTIGE.points} prestige points. Spend them on perks in the Prestige tab. Next run: zombies ${cut}% weaker.`;
 }
 
-// Only after a win. Starts a new run and keeps the prestige level. Returns false if not won yet.
+// Only after a win. Starts a new run, keeps the level and perks, and adds points. Returns false if not won yet.
 export function prestige() {
   if (!state.won) return false;
-  Object.assign(state, freshState(state.prestige + 1));
+  Object.assign(
+    state,
+    freshState({ prestige: state.prestige + 1, points: state.points + PRESTIGE.points, perks: state.perks })
+  );
+  save();
+  return true;
+}
+
+export function perkLevel(id) {
+  return state.perks[id] || 0;
+}
+
+// Spends prestige points on a perk. It applies from the next run.
+export function buyPerk(id) {
+  const perk = PERKS[id];
+  const lvl = perkLevel(id);
+  if (!perk || lvl >= perk.max || state.points < perk.cost) return false;
+  state.points -= perk.cost;
+  state.perks[id] = lvl + 1;
   save();
   return true;
 }
