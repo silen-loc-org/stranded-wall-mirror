@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS } from './config.js';
+import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS } from './config.js';
 import { icon } from './icons.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
@@ -15,7 +15,7 @@ export function init(cb) {
   for (const id of [
     'money', 'res', 'weaponName', 'ammo', 'reserve', 'zoomLabel', 'breathFill', 'crosshair',
     'scope', 'scopeZoom', 'kills', 'notices', 'prompt', 'hitmarker', 'radar', 'pause', 'start',
-    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip',
+    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip', 'goal', 'win', 'winStats', 'prestigeInfo', 'prestigePause',
   ]) {
     el[id] = $(id);
   }
@@ -63,6 +63,7 @@ export function fmtCost(cost) {
 
 export function hud(d) {
   setText(el.money, `$${state.money}`);
+  setText(el.goal, `Kills ${Math.min(state.stats.kills, WIN_KILLS)} / ${WIN_KILLS}${state.prestige ? ` · Prestige ${state.prestige}` : ''}`);
   setHtml(el.res, Object.keys(RESOURCES).map((k) => `<span class="chip" title="${RESOURCES[k].name}">${icon(k)}<b>${state.resources[k] || 0}</b></span>`).join(''));
   setText(el.weaponName, d.weaponName);
   setText(el.ammo, `${d.loaded}`);
@@ -159,10 +160,25 @@ export function prompt(text) {
 export function setPaused(on) {
   if (on && el.tip) el.tip.textContent = `Tip: ${TIPS[Math.floor(Math.random() * TIPS.length)]}`;
   setVisible(el.pause, on);
+  setVisible(el.prestigePause, on && state.won);
 }
 
 export function setStart(on) {
   setVisible(el.start, on);
+}
+
+export function showWin(stats) {
+  setText(el.winStats, stats);
+  setText(el.prestigeInfo, eco.prestigeSummary());
+  setWin(true);
+}
+
+export function setWin(on) {
+  setVisible(el.win, on);
+}
+
+export function isWinOpen() {
+  return !el.win.classList.contains('hidden');
 }
 
 export function isBaseOpen() {

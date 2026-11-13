@@ -1,16 +1,20 @@
-import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO } from './config.js';
+import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO, PRESTIGE } from './config.js';
 
 const SAVE_KEY = 'zombie-sniper-save-v1';
 
-function freshState() {
+// A new run. `prestige` is the level it starts at: each level adds starting cash and salvage.
+function freshState(prestige = 0) {
   const owned = { hunter: true };
   const mods = {};
   for (const id of Object.keys(WEAPONS)) {
     mods[id] = { barrel: 0, trigger: 0, stock: 0, scope: 0, mag: 0 };
   }
+  const resources = { ...START.resources };
+  for (const k of Object.keys(resources)) resources[k] += prestige * PRESTIGE.salvage;
   return {
-    money: START.money,
-    resources: { ...START.resources },
+    prestige,
+    money: START.money + prestige * PRESTIGE.money,
+    resources,
     ammo: { ...START.ammo },
     owned,
     mods,
@@ -27,6 +31,7 @@ function freshState() {
       earned: 0,
     },
     claimed: {},
+    won: false,
   };
 }
 
@@ -56,6 +61,26 @@ export function save() {
   } catch (e) {
     console.warn('Save failed', e);
   }
+}
+
+// Multiplier on zombie HP for the current prestige level.
+export function hpMult() {
+  return 1 - Math.min(PRESTIGE.maxHpCut, state.prestige * PRESTIGE.hpCut);
+}
+
+// What the next prestige level would give you, for the menus.
+export function prestigeSummary() {
+  const next = state.prestige + 1;
+  const cut = Math.round(Math.min(PRESTIGE.maxHpCut, next * PRESTIGE.hpCut) * 100);
+  return `Next run: +$${PRESTIGE.money} starting cash, +${PRESTIGE.salvage} of each salvage, zombies ${cut}% weaker`;
+}
+
+// Only after a win. Starts a new run and keeps the prestige level. Returns false if not won yet.
+export function prestige() {
+  if (!state.won) return false;
+  Object.assign(state, freshState(state.prestige + 1));
+  save();
+  return true;
 }
 
 export function resetSave() {

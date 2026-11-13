@@ -234,6 +234,20 @@ export const CONTRACTS = [
   { id: 'c8', text: 'Fire 200 shots', metric: 'shots', target: 200, reward: { money: 600, scrap: 15 } },
 ];
 
+// Prestige: after you win, start over at the next level. Each level makes the next run easier.
+export const PRESTIGE = {
+  money: 200, // extra starting cash per level
+  salvage: 3, // extra of each salvage type per level
+  hpCut: 0.05, // zombies lose this share of their HP per level...
+  maxHpCut: 0.4, // ...up to this much.
+};
+
+// The pill table in the sniper nest. Taking the pill starts the game over.
+export const PILL = { x: 1.4, z: -1.4 };
+
+// Kills needed to win the map. The intro text in index.html says 50; update it too if this changes.
+export const WIN_KILLS = 50;
+
 export const START = {
   money: 300,
   resources: { scrap: 6, powder: 4, steel: 0, optics: 0 },

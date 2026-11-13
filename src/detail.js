@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PILL } from './config.js';
 
 const STOREY = 3.5;
 
@@ -372,6 +373,12 @@ export function decorateInterior(api, b, solidBox) {
   pendant(4.5, 5.5);
 
   api.box(-0.5, T, -3.5, 3.5, T + 0.03, 3.5, 0x6b2f2a);
+
+  // Small side table with the pill on it (see PILL in config.js).
+  solidBox(0.9, T, -2.0, 1.9, T + 0.9, -1.0, 0x5d4a35);
+  // The pill is two capsule halves, red and white.
+  api.box(PILL.x - 0.05, T + 0.9, PILL.z - 0.02, PILL.x, T + 0.95, PILL.z + 0.02, 0xc83a3a);
+  api.box(PILL.x, T + 0.9, PILL.z - 0.02, PILL.x + 0.05, T + 0.95, PILL.z + 0.02, 0xf2f0ea);
 
   api.box(-0.9, 8.1, -4.7, -0.84, 9.5, -2.8, 0x3a2a1a);
   api.box(-0.84, 8.2, -4.6, -0.82, 9.4, -2.9, 0xd8cfb0);

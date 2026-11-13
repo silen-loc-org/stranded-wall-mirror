@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ZOMBIES } from './config.js';
 import { buildings, blockedAt, inBuilding, nearPlayerBuilding, WORLD_HALF, STOREY } from './city.js';
 import * as audio from './audio.js';
+import * as eco from './economy.js';
 
 const { BoxGeometry, SphereGeometry, CylinderGeometry, CircleGeometry, Group, Mesh, MeshLambertMaterial, MeshBasicMaterial, Quaternion, Vector3 } = THREE;
 const UP = new Vector3(0, 1, 0);
@@ -240,7 +241,7 @@ export class Zombies {
       z,
       yaw: Math.random() * Math.PI * 2,
       inside,
-      hp: def.hp,
+      hp: def.hp * eco.hpMult(),
       speed: rand(def.speed[0], def.speed[1]),
       state: 'wander',
       target: null,

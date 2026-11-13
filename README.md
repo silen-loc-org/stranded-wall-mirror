@@ -108,7 +108,14 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
 - Trader: sell scrap, powder, steel and optics for cash.
 - Eight contracts (kill counts, headshots, long-range kills, shot counts) with cash and
   salvage rewards.
-- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab.
+- **Prestige**: after you win, start a new run from the win screen or the pause menu. Each prestige level
+  adds starting cash and salvage and cuts zombie HP (`PRESTIGE` in `src/config.js`). The level is kept
+  across runs. The pill table resets it along with everything else.
+- **Win condition**: kill 50 zombies (`WIN_KILLS` in `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
+- **Settings** (start or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
+  brightness, resolution scale, shadows, frame rate cap, FPS counter, volume. Saved in `localStorage`
+  separately from progress, and applied as soon as you change them.
+- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab, or take the pill on the small table by the sniper nest (press E). The pill wipes the save and starts the game over.
 
 ## Project layout
 
@@ -126,11 +133,13 @@ src/player.js         First-person movement with wall collision
 src/combat.js         Weapon stats, firing, ballistics, scope, sway, rewards
 src/economy.js        Money, resources, ownership, upgrades, contracts, save/load
 src/ui.js             HUD, radar, scope, notifications, workbench menu
+src/settings.js       Saved options (sensitivity, FOV, graphics, audio) and the list the menu shows
+src/settingsMenu.js   Settings screen: builds the controls and opens/closes it
 src/audio.js          Procedural gunshots, reverb, groans, wind and ambience (Web Audio, no files)
 ```
 
-Shadows are the most expensive visual feature. Set `SHADOWS` to `false` at the top of
-`src/main.js` on a weak GPU.
+Shadows are the most expensive visual feature. On a weak GPU, open **Settings** (from the start or
+pause screen) and turn off Shadows or lower the Resolution scale.
 
 ## Tuning and extending
 
