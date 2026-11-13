@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS, PERKS, PRESTIGE } from './config.js';
+import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS, PERKS } from './config.js';
 import { icon } from './icons.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
@@ -15,7 +15,7 @@ export function init(cb) {
   for (const id of [
     'money', 'res', 'weaponName', 'ammo', 'reserve', 'zoomLabel', 'breathFill', 'crosshair',
     'scope', 'scopeZoom', 'kills', 'notices', 'prompt', 'hitmarker', 'radar', 'pause', 'start',
-    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip', 'goal', 'win', 'winStats', 'prestigeInfo', 'prestigePause',
+    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip', 'goal', 'win', 'winStats', 'prestigeInfo',
   ]) {
     el[id] = $(id);
   }
@@ -160,7 +160,6 @@ export function prompt(text) {
 export function setPaused(on) {
   if (on && el.tip) el.tip.textContent = `Tip: ${TIPS[Math.floor(Math.random() * TIPS.length)]}`;
   setVisible(el.pause, on);
-  setVisible(el.prestigePause, on && state.won);
 }
 
 export function setStart(on) {
@@ -218,7 +217,7 @@ const FLAVOR = {
   workshop: 'Press salvage into rounds, and bolt on whatever you have scraped together.',
   trader: 'Sell salvage for cash. He does not ask where it came from.',
   contracts: 'Jobs left on the board by people who used to run this town.',
-  prestige: 'Win the street and you leave with prestige points. Spend them here on perks that every later run starts with.',
+  prestige: 'Points come from headshot streaks and lucky kills. Spend them here on perks that every later run starts with.',
 };
 
 function armory() {
@@ -297,9 +296,7 @@ function prestigeTab() {
       }</div>`;
     })
     .join('');
-  const note = state.won
-    ? `<p class="small">Prestige from the win screen or the pause menu.</p>`
-    : `<p class="small">Win the street (${WIN_KILLS} kills) to earn ${PRESTIGE.points} points.</p>`;
+  const note = `<p class="small">Prestige starts at the pill by the sniper nest, after you win the street (${WIN_KILLS} kills).</p>`;
   return head + perks + note;
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { WEAPONS, ZOMBIES, AMMO } from './config.js';
-import { state, save, recordKill } from './economy.js';
+import { WEAPONS, ZOMBIES, AMMO, PRESTIGE } from './config.js';
+import { state, save, recordKill, earnPoints } from './economy.js';
 import { segmentSolidHit } from './city.js';
 import { PARTS } from './zombies.js';
 import * as audio from './audio.js';
@@ -76,6 +76,7 @@ export class Combat {
     this.zoomIdx = 0;
     this.zoom = 1;
     this.recoil = 0;
+    this.headStreak = 0;
     this.breath = 0;
     this.breathing = false;
     this.t = 0;
@@ -316,14 +317,25 @@ export class Combat {
     }
   }
 
+  // Headshots in a row earn a prestige point. Any other impact breaks the streak.
+  countHeadshot() {
+    this.headStreak += 1;
+    if (this.headStreak < PRESTIGE.streak) return;
+    this.headStreak = 0;
+    earnPoints(PRESTIGE.streakPoints);
+    ui.notify(`${PRESTIGE.streak} headshots in a row: +${PRESTIGE.streakPoints} prestige point`, 'ok');
+  }
+
   onImpact(b, hit, hp) {
     const travel = b.v.clone().normalize();
     if (hit.kind === 'ground') {
+      this.headStreak = 0;
       this.particles.puff(hp, GROUND_DUST, { count: 4, size: 0.16, life: 0.9, spread: 0.6 });
       audio.impact();
       return;
     }
     if (hit.kind === 'solid') {
+      this.headStreak = 0;
       // Dust blooms where the round hits, with a few chips thrown back toward you.
       const back = travel.clone().negate();
       this.particles.puff(hp, pick(WALL_DUST), { count: 3, size: 0.1, life: 0.7, spread: 0.5 });
@@ -333,6 +345,8 @@ export class Combat {
     }
     const z = hit.z;
     const head = hit.part === 'head';
+    if (head) this.countHeadshot();
+    else this.headStreak = 0;
     const mult = PARTS[hit.part].mult;
     z.hp -= b.damage * mult;
     const dist = b.origin.distanceTo(hp);
@@ -354,6 +368,10 @@ export class Combat {
     state.money += reward;
     state.stats.earned += reward;
     recordKill(z.type, head, dist);
+    if (Math.random() < PRESTIGE.luckyChance) {
+      earnPoints(PRESTIGE.luckyPoints);
+      ui.notify(`Lucky find: +${PRESTIGE.luckyPoints} prestige point`, 'ok');
+    }
     const gains = [];
     for (const [res, [lo, hi]] of Object.entries(def.drops)) {
       const n = randInt(lo, hi);

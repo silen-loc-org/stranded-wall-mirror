@@ -69,8 +69,14 @@ let holdFire = false;
 const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
 const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
 
-// The pill is the game's reset. Taking it wipes the save and starts the game over.
+// The pill starts prestige once you have won. Before that it is the escape hatch: it wipes the save.
 function takePill() {
+  if (state.won) {
+    if (!confirm(`Take the pill and start prestige ${state.prestige + 1}? This run is lost. Your points and perks are kept.`)) return;
+    eco.prestige();
+    location.reload();
+    return;
+  }
   if (!confirm('Take the pill? This erases all progress and puts you back at the start.')) return;
   eco.resetSave();
   location.reload();
@@ -91,20 +97,6 @@ document.getElementById('startBtn').addEventListener('click', () => {
 document.getElementById('keepPlaying').addEventListener('click', () => {
   ui.setWin(false);
   resume();
-});
-
-// Starts the next prestige level. Reloads so combat and the HUD start clean from the new save.
-function startPrestige() {
-  if (!eco.prestige()) return;
-  location.reload();
-}
-
-document.getElementById('prestigeNow').addEventListener('click', startPrestige);
-
-document.getElementById('prestigePause').addEventListener('click', (e) => {
-  // Same as the win screen button, but from the pause menu, so ask first: this run's money and guns are lost.
-  e.stopPropagation();
-  if (confirm(`Start prestige ${state.prestige + 1}? Your current run's money and guns are lost.`)) startPrestige();
 });
 
 document.getElementById('pause').addEventListener('click', () => {

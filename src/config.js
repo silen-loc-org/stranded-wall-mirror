@@ -237,7 +237,10 @@ export const CONTRACTS = [
 // Prestige: after you win, start a new run. You get points to spend on perks, and zombies
 // get weaker with each level.
 export const PRESTIGE = {
-  points: 3, // points earned per prestige
+  streak: 5, // headshots in a row for one point
+  streakPoints: 1,
+  luckyChance: 0.03, // chance that any kill pays a point
+  luckyPoints: 1,
   hpCut: 0.05, // zombies lose this share of their HP per level...
   maxHpCut: 0.4, // ...up to this much.
 };

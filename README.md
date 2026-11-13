@@ -108,11 +108,11 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
 - Trader: sell scrap, powder, steel and optics for cash.
 - Eight contracts (kill counts, headshots, long-range kills, shot counts) with cash and
   salvage rewards.
-- **Prestige**: after you win, start a new run from the win screen or the pause menu. Each prestige earns
-  points (`PRESTIGE` in `src/config.js`) and cuts zombie HP by 5% per level, up to 40%. Spend points in the
-  **Prestige** tab at the workbench on perks that every later run starts with: weapons, the Radar Dish and
-  other base upgrades, starting cash, and starting ammo (`PERKS`). The level and points carry over. The pill
-  table resets them along with everything else.
+- **Prestige**: after you win the street, take the pill on the small table by the sniper nest to start a new
+  run at the next level. Points come from 5 headshots in a row (`PRESTIGE.streak`) and a 3% chance on each kill
+  to be lucky. Spend points in the **Prestige** tab at the workbench on perks that every later run starts with:
+  weapons, the Radar Dish and other base upgrades, starting cash, and starting ammo (`PERKS`). Each level cuts
+  zombie HP by 5%, up to 40%. Taking the pill before you win wipes the save, points and perks included.
 - **Win condition**: kill 50 zombies (`WIN_KILLS` in `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
 - **Settings** (start or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
   brightness, resolution scale, shadows, frame rate cap, FPS counter, volume. Saved in `localStorage`

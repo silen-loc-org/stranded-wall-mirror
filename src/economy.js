@@ -83,18 +83,20 @@ export function hpMult() {
 export function prestigeSummary() {
   const next = state.prestige + 1;
   const cut = Math.round(Math.min(PRESTIGE.maxHpCut, next * PRESTIGE.hpCut) * 100);
-  return `Earn ${PRESTIGE.points} prestige points. Spend them on perks in the Prestige tab. Next run: zombies ${cut}% weaker.`;
+  return `Take the pill by the sniper nest to start prestige. Next run: zombies ${cut}% weaker. Points come from ${PRESTIGE.streak} headshots in a row or lucky kills.`;
 }
 
-// Only after a win. Starts a new run, keeps the level and perks, and adds points. Returns false if not won yet.
+// Only after a win. Starts a new run and keeps the level, points and perks. Returns false if not won yet.
 export function prestige() {
   if (!state.won) return false;
-  Object.assign(
-    state,
-    freshState({ prestige: state.prestige + 1, points: state.points + PRESTIGE.points, perks: state.perks })
-  );
+  Object.assign(state, freshState({ prestige: state.prestige + 1, points: state.points, perks: state.perks }));
   save();
   return true;
+}
+
+export function earnPoints(n) {
+  state.points += n;
+  save();
 }
 
 export function perkLevel(id) {
