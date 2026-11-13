@@ -112,12 +112,12 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
   run at the next level. Points come from 5 headshots in a row (`PRESTIGE.streak`) and a 3% chance on each kill
   to be lucky. Spend points in the **Prestige** tab at the workbench on perks that every later run starts with:
   weapons, the Radar Dish and other base upgrades, starting cash, and starting ammo (`PERKS`). Each level cuts
-  zombie HP by 5%, up to 40%. Before you win, the pill only teleports you back to the sniper nest.
+  zombie HP by 5%, up to 40%. The pill does nothing until you have won. The **Unstuck** button in the Esc menu teleports you back to the sniper nest.
 - **Win condition**: kill 50 zombies (`WIN_KILLS` in `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
 - **Settings** (start or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
   brightness, resolution scale, shadows, frame rate cap, FPS counter, volume. Saved in `localStorage`
   separately from progress, and applied as soon as you change them.
-- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab, The pill on the small table by the sniper nest (press E) is for prestige once you have won the street.
+- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab, The pill on the small table by the sniper nest (press E) is the prestige reset once you have won the street.
 
 ## Project layout
 

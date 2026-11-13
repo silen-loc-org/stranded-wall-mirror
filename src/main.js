@@ -69,10 +69,10 @@ let holdFire = false;
 const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
 const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
 
-// After a win the pill starts prestige. Before a win it only teleports you back to the sniper nest.
+// The pill is the prestige reset. It only works once the street is clear.
 function takePill() {
   if (!state.won) {
-    player.teleportToNest();
+    ui.notify('The pill does nothing until the street is clear.', 'warn');
     return;
   }
   if (!confirm(`Take the pill and start prestige ${state.prestige + 1}? This run is lost. Your points and perks are kept.`)) return;
@@ -94,6 +94,13 @@ document.getElementById('startBtn').addEventListener('click', () => {
 
 document.getElementById('keepPlaying').addEventListener('click', () => {
   ui.setWin(false);
+  resume();
+});
+
+document.getElementById('unstuck').addEventListener('click', (e) => {
+  // Hardlock escape: only moves the player back to the sniper nest.
+  e.stopPropagation();
+  player.teleportToNest();
   resume();
 });
 
