@@ -69,16 +69,14 @@ let holdFire = false;
 const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
 const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
 
-// The pill starts prestige once you have won. Before that it is the escape hatch: it wipes the save.
+// After a win the pill starts prestige. Before a win it only teleports you back to the sniper nest.
 function takePill() {
-  if (state.won) {
-    if (!confirm(`Take the pill and start prestige ${state.prestige + 1}? This run is lost. Your points and perks are kept.`)) return;
-    eco.prestige();
-    location.reload();
+  if (!state.won) {
+    player.teleportToNest();
     return;
   }
-  if (!confirm('Take the pill? This erases all progress and puts you back at the start.')) return;
-  eco.resetSave();
+  if (!confirm(`Take the pill and start prestige ${state.prestige + 1}? This run is lost. Your points and perks are kept.`)) return;
+  eco.prestige();
   location.reload();
 }
 

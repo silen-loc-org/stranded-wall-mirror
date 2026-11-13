@@ -20,6 +20,16 @@ export class Player {
     scene.add(camera);
   }
 
+  // Puts the player back at the sniper nest, facing the street.
+  teleportToNest() {
+    this.x = 3;
+    this.z = 0;
+    this.feet = START_FEET;
+    this.viewFeet = START_FEET;
+    this.yaw = Math.PI;
+    this.pitch = 0;
+  }
+
   look(dx, dy, sens) {
     this.yaw -= dx * sens;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - dy * sens));
