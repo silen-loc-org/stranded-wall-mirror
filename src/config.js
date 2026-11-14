@@ -234,8 +234,13 @@ export const CONTRACTS = [
   { id: 'c8', text: 'Fire 200 shots', metric: 'shots', target: 200, reward: { money: 600, scrap: 15 } },
 ];
 
-// Prestige: after you win, start a new run. You get points to spend on perks, and zombies
-// get weaker with each level.
+// Maps you can play, picked on the main menu. Each map keeps its own run until you take the pill there.
+export const MAPS = [
+  { id: 'street', name: 'The Street', desc: 'An abandoned city block at dusk. Your sniper nest is on the top floor of the building in the middle.' },
+];
+
+// Prestige: points come from play and bank when you take the pill. Taking it after a win also
+// raises the prestige level, which makes zombies weaker in every later run.
 export const PRESTIGE = {
   streak: 5, // headshots in a row for one point
   streakPoints: 1,
@@ -245,7 +250,7 @@ export const PRESTIGE = {
   maxHpCut: 0.4, // ...up to this much.
 };
 
-// Perks bought with prestige points. They apply at the start of every run after you buy them.
+// Perks bought with prestige points in the main menu's shop. They apply at the start of every run after you buy them.
 // `weapon` and `upgrade` grant an item owned from the start; `cash` and `ammo` add per level.
 export const PERKS = {
   dmr: { name: 'DMR-7 Marksman', desc: 'Start every run owning the DMR-7.', cost: 2, max: 1, weapon: 'dmr' },
@@ -260,7 +265,7 @@ export const PERKS = {
   ammo: { name: 'Stocked', desc: '+10 rounds of every ammo type at the start, per level.', cost: 1, max: 3, ammo: 10 },
 };
 
-// The pill table in the sniper nest. Taking the pill starts the game over.
+// The pill table in the sniper nest. Taking the pill ends the run and returns you to the main menu.
 export const PILL = { x: 1.4, z: -1.4 };
 
 // Kills needed to win the map. The intro text in index.html says 50; update it too if this changes.

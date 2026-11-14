@@ -24,7 +24,7 @@ bun run dev        # open the URL it prints (http://localhost:5173)
 bun run build      # production build into dist/
 ```
 
-Click **Start**. Your mouse is captured. Press **Esc** to pause.
+Pick a map on the main menu (**New run** or **Continue**). Your mouse is captured. Press **Esc** to pause.
 
 ## Controls
 
@@ -108,21 +108,23 @@ Click **Start**. Your mouse is captured. Press **Esc** to pause.
 - Trader: sell scrap, powder, steel and optics for cash.
 - Eight contracts (kill counts, headshots, long-range kills, shot counts) with cash and
   salvage rewards.
-- **Prestige**: after you win the street, take the pill on the small table by the sniper nest to start a new
-  run at the next level. Points come from 5 headshots in a row (`PRESTIGE.streak`) and a 3% chance on each kill
-  to be lucky. Spend points in the **Prestige** tab at the workbench on perks that every later run starts with:
-  weapons, the Radar Dish and other base upgrades, starting cash, and starting ammo (`PERKS`). Each level cuts
-  zombie HP by 5%, up to 40%. The pill does nothing until you have won. The **Unstuck** button in the Esc menu teleports you back to the sniper nest.
+- **Main menu**: each map has its own run, which you can start or continue. The **Prestige shop** is only here.
+- **Prestige**: points come from 5 headshots in a row (`PRESTIGE.streak`) and a 3% chance on each kill to be lucky.
+  They count toward the current run and are banked when you take the pill on the small table by the sniper nest.
+  The pill works at any time, and ends the run back at the main menu. Spend banked points in the **Prestige shop**
+  on perks that every later run starts with: weapons, the Radar Dish and other base upgrades, starting cash, and
+  starting ammo (`PERKS`). Taking the pill after you win also raises the prestige level, and each level cuts
+  zombie HP by 5%, up to 40%. The **Unstuck** button in the Esc menu teleports you back to the sniper nest.
 - **Win condition**: kill 50 zombies (`WIN_KILLS` in `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
-- **Settings** (start or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
+- **Settings** (main menu or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
   brightness, resolution scale, shadows, frame rate cap, FPS counter, volume. Saved in `localStorage`
   separately from progress, and applied as soon as you change them.
-- Progress saves to `localStorage` automatically. Reset it from the Stats & Save tab, The pill on the small table by the sniper nest (press E) is the prestige reset once you have won the street.
+- Progress saves to `localStorage` automatically. Prestige is saved separately from runs.
 
 ## Project layout
 
 ```
-index.html            HUD, start/pause screens, workbench panel
+index.html            HUD, main menu, prestige shop, pause screen, workbench panel
 src/style.css         Styling
 src/main.js           Entry point: renderer, lights and shadows, input, game loop
 src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts, pause tips
@@ -134,13 +136,14 @@ src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres, falls an
 src/player.js         First-person movement with wall collision
 src/combat.js         Weapon stats, firing, ballistics, scope, sway, rewards
 src/economy.js        Money, resources, ownership, upgrades, contracts, save/load
+src/menu.js           Main menu: map list, prestige bar and prestige shop
 src/ui.js             HUD, radar, scope, notifications, workbench menu
 src/settings.js       Saved options (sensitivity, FOV, graphics, audio) and the list the menu shows
 src/settingsMenu.js   Settings screen: builds the controls and opens/closes it
 src/audio.js          Procedural gunshots, reverb, groans, wind and ambience (Web Audio, no files)
 ```
 
-Shadows are the most expensive visual feature. On a weak GPU, open **Settings** (from the start or
+Shadows are the most expensive visual feature. On a weak GPU, open **Settings** (from the main menu or
 pause screen) and turn off Shadows or lower the Resolution scale.
 
 ## Tuning and extending

@@ -33,9 +33,10 @@
       <canvas id="radar" width="180" height="180" class="hidden"></canvas>
     </div>
 
-    <div id="start" class="screen">
-      <div class="panel center">
+    <div id="menu" class="screen">
+      <div class="panel center menu">
         <h1>ZOMBIE SNIPER</h1>
+        <div class="bar" id="menuBar"></div>
         <p>
           You're holed up in a building. The dead can't touch you, but they're everywhere: in the windows across the street,
           wandering the road, and in the blocks beyond. Snipe them for cash and salvage, then go to the
@@ -55,8 +56,23 @@
         </ul>
         <p class="small">Your building is safe. Nothing out there can reach the window. Everything else is for sale.</p>
         <p class="small">Headshots pay double. Long shots pay more. Bullets drop over distance, so aim high on long shots.</p>
-        <button id="startBtn" class="big">Start</button>
-        <div class="row"><button id="settingsStart">Settings</button></div>
+        <h3>Maps</h3>
+        <div id="mapList"></div>
+        <div class="row">
+          <button id="prestigeBtn">Prestige shop</button>
+          <button id="settingsStart">Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shop" class="screen hidden">
+      <div class="panel shop">
+        <header>
+          <h2>Prestige shop</h2>
+          <button id="closeShop">Back (Esc)</button>
+        </header>
+        <div id="shopBody"></div>
+        <p class="small">Points come from headshot streaks and lucky kills. They are banked when you take the pill, and perks apply from your next run.</p>
       </div>
     </div>
 
@@ -65,7 +81,7 @@
         <h1>THE STREET IS CLEAR</h1>
         <p>You have put down enough of them to clear the block. The rest can wait.</p>
         <p class="small" id="winStats"></p>
-        <p class="small" id="prestigeInfo"></p>
+        <p class="small">Take the pill by the sniper nest to bank your prestige points and return to the main menu.</p>
         <div class="row">
           <button id="keepPlaying">Keep playing</button>
         </div>
@@ -93,7 +109,7 @@
         </header>
         <div id="settingsBody"></div>
         <div class="row"><button id="resetSettings">Reset to defaults</button></div>
-        <p class="small">Settings are saved in this browser and kept when you reset progress.</p>
+        <p class="small">Settings are saved in this browser, separately from your runs and prestige.</p>
       </div>
     </div>
 
@@ -108,7 +124,6 @@
           <button data-tab="workshop">Workshop</button>
           <button data-tab="trader">Trader</button>
           <button data-tab="contracts">Contracts</button>
-          <button data-tab="prestige">Prestige</button>
           <button data-tab="save">Stats & Save</button>
         </nav>
         <div id="baseBody"></div>

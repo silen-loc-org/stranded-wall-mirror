@@ -636,19 +636,49 @@ button.big {
   min-height: 1.4em;
 }
 
-.panel.settings {
+.panel.settings,
+.panel.shop {
   max-width: 640px;
 }
 
-.panel.settings header {
+.panel.settings header,
+.panel.shop header {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.panel.settings h2 {
+.panel.settings h2,
+.panel.shop h2 {
   margin: 0;
   color: #9fe870;
+}
+
+.panel.menu {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.map-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  background: #1b2223;
+  border: 1px solid #2c3a35;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 16px;
+}
+
+.map-card h3 {
+  margin: 0 0 4px;
+  color: #e8efe6;
+}
+
+.map-card p {
+  margin: 0;
 }
 
 .setting-group {

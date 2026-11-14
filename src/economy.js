@@ -1,9 +1,15 @@
-import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO, PRESTIGE, PERKS } from './config.js';
+import { WEAPONS, MODS, BASE_UPGRADES, CONTRACTS, START, RESOURCES, AMMO, PRESTIGE, PERKS, MAPS } from './config.js';
 
-const SAVE_KEY = 'zombie-sniper-save-v1';
+// Two kinds of save. The prestige meta survives every run. Each map keeps its own run until the pill ends it.
+const META_KEY = 'zombie-sniper-prestige-v1';
+const LEGACY_KEY = 'zombie-sniper-save-v1';
+const runKey = (mapId) => `zombie-sniper-run-v1-${mapId}`;
 
-// A new run. `meta` carries what survives a prestige: the level, unspent points and bought perks.
-function freshState(meta = { prestige: 0, points: 0, perks: {} }) {
+// Survives every run: the prestige level, points banked by the pill, and bought perks.
+export const meta = { prestige: 0, points: 0, perks: {} };
+
+// A new run. Perks bought in the menu shop are applied here.
+function freshRun() {
   const owned = { hunter: true };
   const mods = {};
   for (const id of Object.keys(WEAPONS)) {
@@ -21,9 +27,7 @@ function freshState(meta = { prestige: 0, points: 0, perks: {} }) {
     if (perk.ammo) for (const k of Object.keys(ammo)) ammo[k] += perk.ammo * lvl;
   }
   return {
-    prestige: meta.prestige,
-    points: meta.points,
-    perks: { ...meta.perks },
+    runPoints: 0, // earned this run. Banked into meta.points when the pill is taken.
     money,
     resources: { ...START.resources },
     ammo,
@@ -46,29 +50,72 @@ function freshState(meta = { prestige: 0, points: 0, perks: {} }) {
   };
 }
 
-export const state = freshState();
+export const state = freshRun();
 
-export function load() {
+// The map whose run is being played. Nothing is saved until a run starts.
+let activeMap = null;
+
+// The first build kept prestige inside the run save. Move it out once, so nobody loses points.
+function moveLegacySave(data) {
+  const { prestige = 0, points = 0, perks = {}, ...run } = data;
+  Object.assign(meta, { prestige, points, perks });
+  saveMeta();
+  localStorage.setItem(runKey(MAPS[0].id), JSON.stringify(run));
+  localStorage.removeItem(LEGACY_KEY);
+}
+
+export function loadMeta() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    const base = freshState();
-    Object.assign(state, base, data);
-    for (const id of Object.keys(WEAPONS)) {
-      state.mods[id] = { ...base.mods[id], ...(data.mods?.[id] || {}) };
-    }
-    state.resources = { ...base.resources, ...(data.resources || {}) };
-    state.ammo = { ...base.ammo, ...(data.ammo || {}) };
-    state.stats = { ...base.stats, ...(data.stats || {}) };
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) moveLegacySave(JSON.parse(legacy));
+    const raw = localStorage.getItem(META_KEY);
+    if (raw) Object.assign(meta, JSON.parse(raw));
   } catch (e) {
-    console.warn('Save could not be loaded', e);
+    console.warn('Prestige could not be loaded', e);
   }
 }
 
-export function save() {
+export function saveMeta() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+  } catch (e) {
+    console.warn('Prestige save failed', e);
+  }
+}
+
+// Whether a map has a run in progress, so the menu can say Continue instead of New run.
+export function hasRun(mapId) {
+  return localStorage.getItem(runKey(mapId)) !== null;
+}
+
+// Starts a new run on a map, or resumes the one in progress.
+export function startRun(mapId) {
+  activeMap = mapId;
+  const base = freshRun();
+  try {
+    const raw = localStorage.getItem(runKey(mapId));
+    if (raw) {
+      const data = JSON.parse(raw);
+      Object.assign(state, base, data);
+      for (const id of Object.keys(WEAPONS)) {
+        state.mods[id] = { ...base.mods[id], ...(data.mods?.[id] || {}) };
+      }
+      state.resources = { ...base.resources, ...(data.resources || {}) };
+      state.ammo = { ...base.ammo, ...(data.ammo || {}) };
+      state.stats = { ...base.stats, ...(data.stats || {}) };
+      return;
+    }
+  } catch (e) {
+    console.warn('Run could not be loaded', e);
+  }
+  Object.assign(state, base);
+  save();
+}
+
+export function save() {
+  if (!activeMap) return;
+  try {
+    localStorage.setItem(runKey(activeMap), JSON.stringify(state));
   } catch (e) {
     console.warn('Save failed', e);
   }
@@ -76,48 +123,38 @@ export function save() {
 
 // Multiplier on zombie HP for the current prestige level.
 export function hpMult() {
-  return 1 - Math.min(PRESTIGE.maxHpCut, state.prestige * PRESTIGE.hpCut);
+  return 1 - Math.min(PRESTIGE.maxHpCut, meta.prestige * PRESTIGE.hpCut);
 }
 
-// What the next prestige level would give you, for the menus.
-export function prestigeSummary() {
-  const next = state.prestige + 1;
-  const cut = Math.round(Math.min(PRESTIGE.maxHpCut, next * PRESTIGE.hpCut) * 100);
-  return `Take the pill by the sniper nest to start prestige. Next run: zombies ${cut}% weaker. Points come from ${PRESTIGE.streak} headshots in a row or lucky kills.`;
-}
-
-// Only after a win. Starts a new run and keeps the level, points and perks. Returns false if not won yet.
-export function prestige() {
-  if (!state.won) return false;
-  Object.assign(state, freshState({ prestige: state.prestige + 1, points: state.points, perks: state.perks }));
-  save();
+// The pill. Banks this run's points and ends the run. The prestige level only rises after a win.
+export function endRun() {
+  if (!activeMap) return false;
+  if (state.won) meta.prestige += 1;
+  meta.points += state.runPoints;
+  saveMeta();
+  localStorage.removeItem(runKey(activeMap));
+  activeMap = null;
   return true;
 }
 
 export function earnPoints(n) {
-  state.points += n;
+  state.runPoints += n;
   save();
 }
 
 export function perkLevel(id) {
-  return state.perks[id] || 0;
+  return meta.perks[id] || 0;
 }
 
-// Spends prestige points on a perk. It applies from the next run.
+// Spends banked prestige points on a perk. It applies from the next run.
 export function buyPerk(id) {
   const perk = PERKS[id];
   const lvl = perkLevel(id);
-  if (!perk || lvl >= perk.max || state.points < perk.cost) return false;
-  state.points -= perk.cost;
-  state.perks[id] = lvl + 1;
-  save();
+  if (!perk || lvl >= perk.max || meta.points < perk.cost) return false;
+  meta.points -= perk.cost;
+  meta.perks[id] = lvl + 1;
+  saveMeta();
   return true;
-}
-
-export function resetSave() {
-  localStorage.removeItem(SAVE_KEY);
-  Object.assign(state, freshState());
-  save();
 }
 
 export function canAfford(cost) {

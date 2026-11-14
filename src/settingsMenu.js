@@ -66,7 +66,7 @@ export function isOpen() {
   return !screen.classList.contains('hidden');
 }
 
-// Opens the options screen on top of whichever screen called it (start or pause).
+// Opens the options screen on top of whichever screen called it (main menu or pause).
 export function open(from) {
   origin = from;
   origin.classList.add('hidden');
@@ -93,7 +93,7 @@ export function init() {
     $(id).addEventListener('click', (e) => {
       // The pause screen resumes on click, so keep this click from reaching it.
       e.stopPropagation();
-      open($(id === 'settingsStart' ? 'start' : 'pause'));
+      open($(id === 'settingsStart' ? 'menu' : 'pause'));
     });
   }
 }

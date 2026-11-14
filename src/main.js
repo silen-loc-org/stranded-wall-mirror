@@ -12,11 +12,12 @@ import { WEAPON_ORDER, TIPS, WIN_KILLS, PILL } from './config.js';
 import { createAtmosphere, HORIZON } from './atmosphere.js';
 import * as settings from './settings.js';
 import * as settingsMenu from './settingsMenu.js';
+import * as menu from './menu.js';
 
 const WORKBENCH = { x: -6.5, z: -4 };
 const SENS = 0.0022;
 
-eco.load();
+eco.loadMeta();
 settings.load();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -69,14 +70,12 @@ let holdFire = false;
 const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
 const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
 
-// The pill is the prestige reset. It only works once the street is clear.
+// The pill ends the run at any time and returns you to the main menu. Its points are banked there.
+// After a win it also raises the prestige level.
 function takePill() {
-  if (!state.won) {
-    ui.notify('The pill does nothing until the street is clear.', 'warn');
-    return;
-  }
-  if (!confirm(`Take the pill and start prestige ${state.prestige + 1}? This run is lost. Your points and perks are kept.`)) return;
-  eco.prestige();
+  const after = state.won ? ` Your prestige rises to ${eco.meta.prestige + 1}.` : '';
+  if (!confirm(`Take the pill? This run ends and ${state.runPoints} prestige points are banked.${after}`)) return;
+  eco.endRun();
   location.reload();
 }
 
@@ -85,11 +84,14 @@ function resume() {
   if (p && p.catch) p.catch(() => ui.setPaused(true));
 }
 
-document.getElementById('startBtn').addEventListener('click', () => {
-  audio.initAudio();
-  started = true;
-  ui.setStart(false);
-  resume();
+menu.init({
+  onPlay: (mapId) => {
+    audio.initAudio();
+    eco.startRun(mapId);
+    started = true;
+    menu.hide();
+    resume();
+  },
 });
 
 document.getElementById('keepPlaying').addEventListener('click', () => {
@@ -158,6 +160,10 @@ document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Escape' && settingsMenu.isOpen()) {
     settingsMenu.close();
+    return;
+  }
+  if (e.code === 'Escape' && menu.isShopOpen()) {
+    menu.closeShop();
     return;
   }
   if (e.code === 'Escape' && ui.isBaseOpen()) {
