@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { decorateBuilding, decorateStreets, decorateInterior, decorateRoof, decorateCar } from './detail.js';
+import {
+  decorateBuilding,
+  decorateStreets,
+  decorateInterior,
+  decorateRoof,
+  decorateCar,
+  decorateRooms,
+  decorateRubble,
+  damageFor,
+} from './detail.js';
 
 export const STOREY = 3.5;
 export const LOT = 36;
@@ -171,7 +180,7 @@ function windowOpenings(L, storeys, enabled) {
   return out;
 }
 
-function addFacade(b, side, hex, enabled) {
+function addFacade(b, side, hex, enabled, solid) {
   const alongX = side === 'n' || side === 's';
   const L = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
   const H = b.storeys * STOREY;
@@ -180,32 +189,62 @@ function addFacade(b, side, hex, enabled) {
     if (alongX) {
       const z0 = side === 'n' ? b.z1 - WALL_T : b.z0;
       const z1 = side === 'n' ? b.z1 : b.z0 + WALL_T;
-      solidBox(b.x0 + u0, v0, z0, b.x0 + u1, v1, z1, hex);
+      solid(b.x0 + u0, v0, z0, b.x0 + u1, v1, z1, hex);
     } else {
       const x0 = side === 'e' ? b.x1 - WALL_T : b.x0;
       const x1 = side === 'e' ? b.x1 : b.x0 + WALL_T;
-      solidBox(x0, v0, b.z0 + u0, x1, v1, b.z0 + u1, hex);
+      solid(x0, v0, b.z0 + u0, x1, v1, b.z0 + u1, hex);
     }
   }
 }
 
+// Boxes for a half destroyed building: anything above the cut plane on the far side is dropped,
+// and anything straddling the cut is trimmed to it. Undamaged buildings get the plain API.
+function clipApi(b) {
+  const d = b.damage;
+  if (!d) return detailApi;
+  const trimX1 = (x0, y0, x1) => {
+    if (y0 < d.cutH - 0.01) return x1;
+    if (x0 >= d.cutX) return null;
+    return Math.min(x1, d.cutX);
+  };
+  return {
+    box(x0, y0, z0, x1, y1, z1, hex) {
+      const nx1 = trimX1(x0, y0, x1);
+      if (nx1 !== null) box(x0, y0, z0, nx1, y1, z1, hex);
+    },
+    solidBox(x0, y0, z0, x1, y1, z1, hex) {
+      const nx1 = trimX1(x0, y0, x1);
+      if (nx1 !== null) solidBox(x0, y0, z0, nx1, y1, z1, hex);
+    },
+    add(g, hex) {
+      g.computeBoundingBox();
+      const { min } = g.boundingBox;
+      if (min.y < d.cutH - 0.01 || min.x < d.cutX) detailApi.add(g, hex);
+    },
+  };
+}
+
 function buildShell(b, rnd) {
   const hex = PALETTE[Math.floor(rnd() * PALETTE.length)];
+  const api = clipApi(b);
   b.open = {};
   for (const side of ['n', 's', 'e', 'w']) {
     const open = b.player ? true : rnd() < 0.8;
     b.open[side] = open;
-    addFacade(b, side, hex, open);
+    addFacade(b, side, hex, open, api.solidBox);
   }
-  box(b.x0, 0.05, b.z0, b.x1, 0.1, b.z1, FLOOR);
+  api.box(b.x0, 0.05, b.z0, b.x1, 0.1, b.z1, FLOOR);
   if (!b.player) {
     for (let s = 1; s < b.storeys; s++) {
-      box(b.x0 + 0.3, s * STOREY - 0.15, b.z0 + 0.3, b.x1 - 0.3, s * STOREY, b.z1 - 0.3, FLOOR);
+      api.box(b.x0 + 0.3, s * STOREY - 0.15, b.z0 + 0.3, b.x1 - 0.3, s * STOREY, b.z1 - 0.3, FLOOR);
     }
   }
   const H = b.storeys * STOREY;
-  box(b.x0 - 0.2, H, b.z0 - 0.2, b.x1 + 0.2, H + 0.3, b.z1 + 0.2, ROOF);
-  decorateBuilding(detailApi, b);
+  api.box(b.x0 - 0.2, H, b.z0 - 0.2, b.x1 + 0.2, H + 0.3, b.z1 + 0.2, ROOF);
+  decorateBuilding(api, b);
+  if (!b.player) decorateRooms(api, b);
+  if (b.damage) decorateRubble(detailApi, b);
 }
 
 const detailApi = { box, solidBox, add: (g, hex) => geoms.push(paint(g, hex)) };
@@ -235,6 +274,7 @@ export function buildCity(scene) {
         z1: cz + oz + fd / 2,
         storeys: 1 + Math.floor(rnd() * 5),
       };
+      b.damage = damageFor(b);
       buildShell(b, rnd);
       buildings.push(b);
     }

@@ -50,9 +50,15 @@ Pick a map on the main menu (**New run** or **Continue**). Your mouse is capture
   nest about 7 m up. The lower floors are out of reach. The base room with the workbench is on the
   top floor, through the door in the west room.
 - About 45 abandoned cars act as cover in the streets.
-- Buildings have window trim, sills, belt courses, cornices, pilasters, drainpipes, doors and awnings,
-  rooftop units, parapets and some water towers. Streets have sidewalks, curbs, lane markings, streetlights,
-  bins, trees, manholes and road patches. The top-floor base has a planked floor, beams, a workbench with
+- Buildings differ. Each one rolls its own fascia, window bars, AC units, window boxes, entrances, downpipes,
+  roof kit, antenna and water tower from its position, so no two look the same. Wall, fascia and awning colours vary too.
+- Windows are either open, so you can see furniture inside (beds, sofas, bookcases, fridges, TVs, desks, lamps), or
+  **boarded**. Boarded windows have a solid sheet behind the planks, so bullets and zombies stop there.
+- About 30% of buildings are **half destroyed**. The far side of a cut loses everything above a storey, leaving
+  exposed floors and a broken edge, with rubble on the ground.
+- Every block has the same street kit: sidewalk joints, a tree in a grate, a streetlight, a bin, a utility pole
+  with power lines to the next block, and a traffic signal at each intersection. Manholes, road patches, hydrants,
+  benches and signs still vary. The top-floor base has a planked floor, beams, a workbench with
   drawers, tools and a pegboard, a rifle cabinet, sandbags on the sniper table and a wall map.
 
 - A dusk sky with a warm horizon that the fog blends into. Low sun with shadows.

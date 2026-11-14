@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PILL } from './config.js';
 
 const STOREY = 3.5;
+const LOT = 36; // Same as LOT in city.js (city.js imports this file, so it can't be imported back).
 
 const TRIM = 0xd8d0bf;
 const PILASTER = 0x8c8577;
@@ -16,12 +17,16 @@ const ROOF_TRIM = 0x55504a;
 const PLINTH = 0x6f6a63;
 const CORBEL = 0xc4bba6;
 const STOOP = 0x8f8a82;
-const SHUTTERS = [0x2e4a3a, 0x3a3f5a, 0x5a2e2a, 0x2b3b2b];
 const CHIMNEY = 0x7a4a3a;
 const WATER_TANK = 0x6b4a2b;
 
 const SIDEWALK = 0xa8a59b;
+const JOINT = 0x7d7a72;
 const CURB = 0x6c6a64;
+const INSULATOR = 0x8a6a4a;
+const SIGNAL_RED = 0xb32a1f;
+const SIGNAL_AMBER = 0xd9a02e;
+const SIGNAL_GREEN = 0x2f8a4a;
 const LINE = 0xe6e2c8;
 const MANHOLE = 0x2a2a2a;
 const PATCH = 0x222225;
@@ -93,9 +98,49 @@ function facadeBox(b, side, u0, v0, u1, v1, depth, hex, box) {
   facadeSlab(b, side, u0, v0, u1, v1, -0.02, depth, hex, box);
 }
 
+// Each building rolls its own traits from its position, so no two look the same.
+// Boarded windows are solid, so bullets stop there. Open windows show the room inside.
+const FASCIA = [0x2f2b28, 0x3a3f46, 0x5a2e2a, 0x2e4a2e, 0x3b3658, 0x6b5a2a];
+const AC_UNIT = 0x9aa0a6;
+const AC_GRILLE = 0x4a4f55;
+const HATCH = 0x3a3f46;
+const WARNING = 0xb32a1f;
+const PLYWOOD = 0x8a6d4a;
+const PLANK = [0x6e4e2e, 0x5a4026, 0x7a5a36, 0x6a5a48];
+const BOARD_CHANCE = [0.55, 0.3]; // ground floor, upper floors
+const BRICK = [0x7a4a3a, 0x8a5a44, 0x6a6a68, 0x9a9488, 0x5d4a3f];
+
+export function buildingSeed(b) {
+  return Math.floor((b.x0 + 500) * 7919 + (b.z0 + 500) * 104729);
+}
+
+// Some buildings are half destroyed: the far side of a cut plane loses everything above cutH.
+// Walls, floors, the roof and anything else built there are trimmed to the cut (see clipApi in city.js).
+export function damageFor(b) {
+  if (b.player || b.storeys < 2) return null;
+  const r = detailRng(buildingSeed(b) ^ 0x5bd1e995);
+  if (r() > 0.3) return null;
+  return {
+    cutX: b.x0 + (b.x1 - b.x0) * (0.35 + r() * 0.3),
+    cutH: STOREY * (1 + Math.floor(r() * (b.storeys - 1))),
+  };
+}
+
 export function decorateBuilding(api, b) {
-  const rng = detailRng(Math.floor((b.x0 + 500) * 7919 + (b.z0 + 500) * 104729));
+  const rng = detailRng(buildingSeed(b));
   const H = b.storeys * STOREY;
+  const traits = {
+    fascia: rng() < 0.6,
+    lettering: rng() < 0.5,
+    bays: rng() < 0.6,
+    sash: rng() < 0.6,
+    windowBoxes: rng() < 0.35,
+    acUnits: rng() < 0.5,
+    corbels: rng() < 0.5,
+    antenna: rng() < 0.5,
+    hatch: rng() < 0.5,
+  };
+  const roofUnits = Math.floor(rng() * 3);
   const sides = [
     { side: 'n', L: b.x1 - b.x0 },
     { side: 's', L: b.x1 - b.x0 },
@@ -105,47 +150,82 @@ export function decorateBuilding(api, b) {
 
   for (const { side, L } of sides) {
     const open = b.open ? b.open[side] : true;
+    const bays = windowCenters(L);
     facadeSlab(b, side, -0.1, 0, L + 0.1, 0.9, -0.02, 0.03, PLINTH, api.box);
+
+    // Ground-floor fascia, sometimes with sign lettering.
+    if (traits.fascia && rng() < 0.8) {
+      const fTop = Math.min(3.25, H - 0.5);
+      facadeBox(b, side, 0.2, 2.78, L - 0.2, fTop, 0.1, FASCIA[Math.floor(rng() * FASCIA.length)], api.box);
+      if (traits.lettering) {
+        for (let u = 0.9; u < L - 0.9; u += 1.2) facadeBox(b, side, u, 2.88, u + 0.7, 2.98, 0.14, TRIM, api.box);
+      }
+    }
+
+    // Pilaster strips between the bays, from the fascia up to the cornice.
+    if (traits.bays && H - 0.4 > 3.3) {
+      for (let k = 0; k < bays.length - 1; k++) {
+        const m = (bays[k] + bays[k + 1]) / 2;
+        facadeBox(b, side, m - 0.18, 3.3, m + 0.18, H - 0.4, 0.12, PILASTER, api.box);
+      }
+    }
+
     if (open) {
       for (let s = 0; s < b.storeys; s++) {
         const v0 = s * STOREY + 1.0;
         const v1 = s * STOREY + 2.6;
-        for (const c of windowCenters(L)) {
+        const mid = (v0 + v1) / 2;
+        bays.forEach((c, k) => {
           facadeSlab(b, side, c - 0.8, v0, c - 0.74, v1, -0.12, 0.03, TRIM, api.box);
           facadeSlab(b, side, c + 0.74, v0, c + 0.8, v1, -0.12, 0.03, TRIM, api.box);
           // Start at the wall face (d0 = 0, not facadeBox's -0.02): the -0.02 overlap
           // put the sill top / lintel underside coplanar with the wall's -> z-fighting.
           facadeSlab(b, side, c - 0.95, v0 - 0.12, c + 0.95, v0, 0, 0.14, TRIM, api.box);
           facadeSlab(b, side, c - 0.95, v1, c + 0.95, v1 + 0.14, 0, 0.1, TRIM, api.box);
-          if (rng() < 0.25) facadeBox(b, side, c - 0.9, v0 - 0.22, c + 0.9, v0 - 0.12, 0.3, PLANTER, api.box);
-          if (rng() < 0.2) {
-            const sh = SHUTTERS[Math.floor(rng() * SHUTTERS.length)];
-            facadeSlab(b, side, c - 1.2, v0, c - 0.97, v1, -0.02, 0.06, sh, api.box);
-            facadeSlab(b, side, c + 0.97, v0, c + 1.2, v1, -0.02, 0.06, sh, api.box);
+          if (traits.sash) {
+            facadeSlab(b, side, c - 0.03, v0, c + 0.03, v1, -0.02, 0.05, TRIM, api.box);
+            facadeSlab(b, side, c - 0.74, mid - 0.03, c + 0.74, mid + 0.03, -0.02, 0.05, TRIM, api.box);
           }
-        }
-      }
-      if (rng() < 0.4) {
-        const dc = 1.3;
-        facadeBox(b, side, dc - 0.6, 0, dc - 0.5, 2.25, 0.14, TRIM, api.box);
-        facadeBox(b, side, dc + 0.5, 0, dc + 0.6, 2.25, 0.14, TRIM, api.box);
-        facadeBox(b, side, dc - 0.6, 2.25, dc + 0.6, 2.35, 0.14, TRIM, api.box);
-        facadeBox(b, side, dc - 0.5, 0, dc + 0.5, 2.2, 0.05, DOOR, api.box);
-        facadeSlab(b, side, dc - 0.3, 1.45, dc + 0.3, 1.95, 0.05, 0.06, DOOR_GLASS, api.box);
-        facadeSlab(b, side, dc - 0.8, 0, dc + 0.8, 0.14, -0.02, 0.5, STOOP, api.box);
-        facadeBox(b, side, dc - 0.7, 2.4, dc + 1.2, 2.55, 0.6, AWNINGS[Math.floor(rng() * AWNINGS.length)], api.box);
+          if (!b.player && rng() < BOARD_CHANCE[s === 0 ? 0 : 1]) {
+            // Boarded: a solid sheet fills the opening, with planks nailed across the front.
+            facadeSlab(b, side, c - 0.8, v0, c + 0.8, v1, -0.2, -0.14, PLYWOOD, api.solidBox);
+            for (const dv of [0.05, 0.5, 0.95, 1.35]) {
+              facadeSlab(b, side, c - 0.9, v0 + dv, c + 0.9, v0 + dv + 0.18, 0.02, 0.09, PLANK[k % PLANK.length], api.box);
+            }
+          }
+          if (traits.windowBoxes && s === 1) facadeBox(b, side, c - 0.9, v0 - 0.22, c + 0.9, v0 - 0.12, 0.3, PLANTER, api.box);
+          if (traits.acUnits && s >= 2 && k === 0) {
+            facadeSlab(b, side, c - 0.5, v0 - 0.8, c + 0.5, v0 - 0.25, 0, 0.5, AC_UNIT, api.box);
+            facadeSlab(b, side, c - 0.42, v0 - 0.72, c + 0.42, v0 - 0.33, 0.5, 0.53, AC_GRILLE, api.box);
+          }
+        });
       }
     }
+
+    // Entrance: door with a glass panel, stoop and canopy.
+    if (rng() < 0.6) {
+      const dc = 1.3;
+      facadeBox(b, side, dc - 0.6, 0, dc - 0.5, 2.25, 0.14, TRIM, api.box);
+      facadeBox(b, side, dc + 0.5, 0, dc + 0.6, 2.25, 0.14, TRIM, api.box);
+      facadeBox(b, side, dc - 0.6, 2.25, dc + 0.6, 2.35, 0.14, TRIM, api.box);
+      facadeBox(b, side, dc - 0.5, 0, dc + 0.5, 2.2, 0.05, DOOR, api.box);
+      facadeSlab(b, side, dc - 0.3, 1.45, dc + 0.3, 1.95, 0.05, 0.06, DOOR_GLASS, api.box);
+      facadeSlab(b, side, dc - 0.8, 0, dc + 0.8, 0.14, -0.02, 0.5, STOOP, api.box);
+      facadeBox(b, side, dc - 0.7, 2.4, dc + 1.2, 2.55, 0.6, AWNINGS[Math.floor(rng() * AWNINGS.length)], api.box);
+    }
+
     for (let s = 1; s < b.storeys; s++) {
       facadeBox(b, side, -0.1, s * STOREY - 0.08, L + 0.1, s * STOREY + 0.02, 0.08, TRIM, api.box);
     }
     facadeBox(b, side, -0.1, H - 0.4, L + 0.1, H, 0.32, TRIM, api.box);
-    for (let u = 1.2; u < L - 1; u += 2.4) {
-      facadeSlab(b, side, u, H - 0.85, u + 0.2, H - 0.4, 0.05, 0.3, CORBEL, api.box);
+    if (traits.corbels) {
+      for (let u = 1.2; u < L - 1; u += 2.4) {
+        facadeSlab(b, side, u, H - 0.85, u + 0.2, H - 0.4, 0.05, 0.3, CORBEL, api.box);
+      }
     }
     facadeBox(b, side, 0, 0, 0.4, H, 0.12, PILASTER, api.box);
     facadeBox(b, side, L - 0.4, 0, L, H, 0.12, PILASTER, api.box);
-    if (rng() < 0.5) facadeBox(b, side, L * 0.5 + 0.3, 0, L * 0.5 + 0.42, H, 0.1, PIPE, api.box);
+    if (rng() < 0.5) facadeBox(b, side, L - 0.62, 0, L - 0.48, H, 0.1, PIPE, api.box);
   }
 
   const x0 = b.x0 - 0.2;
@@ -160,18 +240,33 @@ export function decorateBuilding(api, b) {
   api.box(x0, base, z0, x0 + pt, base + ph, z1, ROOF_TRIM);
   api.box(x1 - pt, base, z0, x1, base + ph, z1, ROOF_TRIM);
 
-  const units = Math.floor(rng() * 3);
-  for (let i = 0; i < units; i++) {
-    const ux = x0 + 1.5 + rng() * (x1 - x0 - 4.2);
-    const uz = z0 + 1.5 + rng() * (z1 - z0 - 4);
+  for (let i = 0; i < roofUnits; i++) {
+    const fx = [0.3, 0.65][i];
+    const fz = [0.35, 0.6][i];
+    const ux = x0 + 1.5 + fx * (x1 - x0 - 4.2);
+    const uz = z0 + 1.5 + fz * (z1 - z0 - 4);
     api.box(ux, base, uz, ux + 1.3, base + 0.9, uz + 1.0, METAL);
     api.box(ux + 0.1, base + 0.9, uz + 0.1, ux + 1.2, base + 0.95, uz + 0.9, DARK_METAL);
+  }
+  if (traits.hatch) {
+    const hx = x1 - 2.3;
+    const hz = z0 + 1.0;
+    api.box(hx, base, hz, hx + 1.2, base + 0.25, hz + 1.2, HATCH);
+    api.box(hx + 0.12, base + 0.25, hz + 0.12, hx + 1.08, base + 0.28, hz + 1.08, DOOR_GLASS);
   }
   if (rng() < 0.35) {
     const hx = x0 + 1.2 + rng() * (x1 - x0 - 2.4);
     const hz = z0 + 1.2 + rng() * (z1 - z0 - 2.4);
     vcyl(api, hx, base, hz, 0.22, 0.2, 1.4, CHIMNEY, 10);
     api.box(hx - 0.28, base + 1.4, hz - 0.28, hx + 0.28, base + 1.5, hz + 0.28, DARK_METAL);
+  }
+  if (traits.antenna) {
+    const ax = x0 + 0.9;
+    const az = z0 + 0.9;
+    vcyl(api, ax, base, az, 0.06, 0.03, 3.2, DARK_METAL, 6);
+    api.box(ax - 0.4, base + 2.4, az - 0.03, ax + 0.4, base + 2.46, az + 0.03, DARK_METAL);
+    api.box(ax - 0.3, base + 1.6, az - 0.03, ax + 0.3, base + 1.66, az + 0.03, DARK_METAL);
+    ball(api, ax, base + 3.25, az, 0.08, WARNING, 6);
   }
   if (b.storeys >= 4 && rng() < 0.35) {
     const tx = x0 + 3 + rng() * (x1 - x0 - 7);
@@ -184,13 +279,132 @@ export function decorateBuilding(api, b) {
   }
 }
 
+const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
+
+// Furniture is laid out in the room's own frame: u runs along the piece, v across it, y up from the floor.
+function furnish(api, floorY, cx, cz, rot) {
+  const at = (u, v) => (rot ? [cx + v, cz + u] : [cx + u, cz + v]);
+  return (u0, y0, v0, u1, y1, v1, hex) => {
+    const [ax, az] = at(u0, v0);
+    const [bx, bz] = at(u1, v1);
+    api.box(Math.min(ax, bx), floorY + y0, Math.min(az, bz), Math.max(ax, bx), floorY + y1, Math.max(az, bz), hex);
+  };
+}
+
+const FURN = {
+  frame: 0x5a4632,
+  sheets: [0x9aa3ad, 0xb8a58e, 0x7d8c9a],
+  pillow: 0xe8e4da,
+  fabric: [0x5d6b4a, 0x6b3a3a, 0x3a4a5e, 0x7a6a4a],
+  wood: 0x7a5a38,
+  darkWood: 0x4a3520,
+  books: [0x8c2a2a, 0x2a4a7a, 0xc9a94a, 0x3d6b3a, 0x6a3a6a],
+  fridge: 0xdfe3e6,
+  cabinet: 0xb8b2a6,
+  counter: 0x3a3a3a,
+  screen: 0x2a4a6a,
+  stand: 0x222222,
+  rugs: [0x7a3a3a, 0x3a5a6a, 0x8a7a4a],
+  lamp: 0xfff0b8,
+};
+
+// Each piece takes the local box helper f(u0, y0, v0, u1, y1, v1, hex) and the RNG.
+const PIECES = [
+  (f, rng) => {
+    f(-1.0, 0, -0.5, 1.0, 0.5, 0.5, FURN.frame);
+    f(-0.95, 0.5, -0.45, 0.95, 0.68, 0.45, pick(FURN.sheets, rng));
+    f(0.45, 0.68, -0.35, 0.9, 0.8, 0.35, FURN.pillow);
+  },
+  (f, rng) => {
+    const c = pick(FURN.fabric, rng);
+    f(-1.0, 0, -0.4, 1.0, 0.45, 0.4, c);
+    f(-1.0, 0.45, -0.4, 1.0, 0.9, -0.28, c);
+    f(-1.0, 0.45, -0.4, -0.88, 0.65, 0.4, c);
+    f(0.88, 0.45, -0.4, 1.0, 0.65, 0.4, c);
+  },
+  (f) => {
+    f(-0.6, 0.7, -0.45, 0.6, 0.76, 0.45, FURN.wood);
+    for (const u of [-0.52, 0.5]) for (const v of [-0.37, 0.35]) f(u, 0, v, u + 0.06, 0.7, v + 0.06, FURN.darkWood);
+  },
+  (f) => {
+    f(-0.5, 0, -0.28, 0.5, 2.0, 0.28, FURN.darkWood);
+    f(-0.44, 0.05, 0.28, 0.44, 1.95, 0.3, FURN.wood);
+  },
+  (f, rng) => {
+    f(-0.5, 0, -0.17, 0.5, 2.1, 0.17, FURN.darkWood);
+    for (const y of [0.5, 1.1, 1.7]) f(-0.42, y, -0.14, 0.42, y + 0.45, 0.14, pick(FURN.books, rng));
+  },
+  (f) => {
+    f(-0.35, 0, -0.35, 0.35, 1.7, 0.35, FURN.fridge);
+    f(0.3, 0.9, -0.38, 0.33, 1.3, -0.33, FURN.stand);
+  },
+  (f) => {
+    f(-1.1, 0, -0.3, 1.1, 0.9, 0.3, FURN.cabinet);
+    f(-1.12, 0.9, -0.32, 1.12, 0.95, 0.32, FURN.counter);
+  },
+  (f) => {
+    f(-0.5, 0.35, -0.1, 0.5, 0.45, 0.1, FURN.stand);
+    f(-0.45, 0.45, -0.11, 0.45, 0.95, -0.09, FURN.screen);
+  },
+  (f) => {
+    f(-0.7, 0.75, -0.35, 0.7, 0.8, 0.35, FURN.wood);
+    f(-0.2, 0.8, -0.05, 0.2, 1.2, 0.05, FURN.stand);
+    f(-0.18, 0.9, -0.07, 0.18, 1.2, -0.06, FURN.screen);
+  },
+  (f, rng) => {
+    f(-1.0, 0, -0.7, 1.0, 0.02, 0.7, pick(FURN.rugs, rng));
+  },
+];
+
+// Furniture inside the building, visible through the open windows. Nothing here is solid.
+export function decorateRooms(api, b) {
+  const rng = detailRng(buildingSeed(b) ^ 0x2f6e2b1);
+  for (let s = 0; s < b.storeys; s++) {
+    const floorY = s === 0 ? 0.1 : s * STOREY;
+    const cordTop = (s + 1) * STOREY - 0.15;
+    const n = 3 + Math.floor(rng() * 3);
+    for (let i = 0; i < n; i++) {
+      const x = b.x0 + 1.5 + rng() * (b.x1 - b.x0 - 3);
+      const z = b.z0 + 1.5 + rng() * (b.z1 - b.z0 - 3);
+      const rot = rng() < 0.5;
+      pick(PIECES, rng)(furnish(api, floorY, x, z, rot), rng);
+    }
+    const lx = (b.x0 + b.x1) / 2 + (rng() - 0.5) * 2;
+    const lz = (b.z0 + b.z1) / 2 + (rng() - 0.5) * 2;
+    api.box(lx - 0.01, cordTop - 0.5, lz - 0.01, lx + 0.01, cordTop, lz + 0.01, DARK_METAL);
+    vcyl(api, lx, cordTop - 0.75, lz, 0.2, 0.1, 0.25, FURN.lamp, 10);
+  }
+}
+
+// Rubble on the floor and out on the pavement beside a half destroyed building.
+export function decorateRubble(api, b) {
+  const d = b.damage;
+  const rng = detailRng(buildingSeed(b) + 11);
+  for (let i = 0; i < 28; i++) {
+    const x = d.cutX + rng() * (b.x1 + 1.5 - d.cutX);
+    const z = b.z0 - 0.5 + rng() * (b.z1 - b.z0 + 1);
+    const s = 0.3 + rng() * 0.7;
+    const h = 0.1 + rng() * 0.35;
+    api.box(x, 0.05, z, x + s, 0.05 + h, z + s * (0.6 + rng() * 0.6), pick(BRICK, rng));
+  }
+}
+
 export function decorateStreets(api, lots) {
   const rng = detailRng(99991);
+  const edge = Math.max(...lots.map((l) => l.cx));
   for (const { cx, cz } of lots) {
     api.box(cx + 12, 0, cz - 14, cx + 14, 0.14, cz + 14, SIDEWALK);
     api.box(cx - 14, 0, cz - 14, cx - 12, 0.14, cz + 14, SIDEWALK);
     api.box(cx - 12, 0, cz + 12, cx + 12, 0.14, cz + 14, SIDEWALK);
     api.box(cx - 12, 0, cz - 14, cx + 12, 0.14, cz - 12, SIDEWALK);
+
+    // Paving joints every 4 m along each pavement strip.
+    for (let k = -10; k <= 10; k += 4) {
+      api.box(cx + 12, 0.14, cz + k, cx + 14, 0.145, cz + k + 0.06, JOINT);
+      api.box(cx - 14, 0.14, cz + k, cx - 12, 0.145, cz + k + 0.06, JOINT);
+      api.box(cx + k, 0.14, cz + 12, cx + k + 0.06, 0.145, cz + 14, JOINT);
+      api.box(cx + k, 0.14, cz - 14, cx + k + 0.06, 0.145, cz - 12, JOINT);
+    }
 
     api.box(cx + 14, 0, cz - 14, cx + 14.2, 0.2, cz + 14, CURB);
     api.box(cx - 14.2, 0, cz - 14, cx - 14, 0.2, cz + 14, CURB);
@@ -237,14 +451,14 @@ export function decorateStreets(api, lots) {
       api.box(hx - 0.22, 0.3, hz - 0.04, hx - 0.1, 0.38, hz + 0.04, HYDRANT);
     }
 
-    if (rng() < 0.5) {
-      const tx = cx - 13;
-      const tz = cz + 13;
-      vcyl(api, tx, 0.14, tz, 0.13, 0.1, 2.5, TRUNK, 8);
-      ball(api, tx, 3.1, tz, 1.0, LEAF[Math.floor(rng() * LEAF.length)], 10);
-      ball(api, tx + 0.45, 3.6, tz - 0.35, 0.7, LEAF[Math.floor(rng() * LEAF.length)], 8);
-      ball(api, tx - 0.5, 2.9, tz + 0.3, 0.65, LEAF[Math.floor(rng() * LEAF.length)], 8);
-    }
+    // A tree in a grate on every block corner, same on every block.
+    const tx = cx - 13;
+    const tz = cz + 13;
+    api.box(tx - 0.45, 0.14, tz - 0.45, tx + 0.45, 0.16, tz + 0.45, DARK_METAL);
+    vcyl(api, tx, 0.14, tz, 0.13, 0.1, 2.5, TRUNK, 8);
+    ball(api, tx, 3.1, tz, 1.0, LEAF[Math.floor(rng() * LEAF.length)], 10);
+    ball(api, tx + 0.45, 3.6, tz - 0.35, 0.7, LEAF[Math.floor(rng() * LEAF.length)], 8);
+    ball(api, tx - 0.5, 2.9, tz + 0.3, 0.65, LEAF[Math.floor(rng() * LEAF.length)], 8);
 
     const lx = cx + 13.2;
     const lz = cz + 13.2;
@@ -253,6 +467,26 @@ export function decorateStreets(api, lots) {
     api.box(lx, 6.0, lz - 0.06, lx + 2.0, 6.12, lz + 0.06, POLE);
     api.box(lx + 1.7, 5.9, lz - 0.2, lx + 2.2, 6.0, lz + 0.2, POLE);
     api.box(lx + 1.75, 5.84, lz - 0.16, lx + 2.15, 5.9, lz + 0.16, LAMP);
+
+    // Traffic signal on the south-east corner. Every intersection gets exactly one.
+    const sx = cx + 14.6;
+    const sz = cz + 14.6;
+    vcyl(api, sx, 0.14, sz, 0.09, 0.07, 4.2, POLE, 8);
+    api.box(sx, 4.0, sz - 0.05, sx + 2.2, 4.12, sz + 0.05, POLE);
+    api.box(sx + 1.4, 3.05, sz - 0.16, sx + 1.7, 3.95, sz + 0.16, DARK_METAL);
+    for (const [dy, col] of [[0.72, SIGNAL_RED], [0.45, SIGNAL_AMBER], [0.18, SIGNAL_GREEN]]) {
+      api.box(sx + 1.7, 3.05 + dy, sz - 0.1, sx + 1.76, 3.05 + dy + 0.16, sz + 0.1, col);
+    }
+
+    // Utility pole on the north-west corner, with two power lines running east to the next block.
+    const px = cx - 14.6;
+    const pz = cz - 14.6;
+    vcyl(api, px, 0.14, pz, 0.11, 0.08, 7.4, POLE, 8);
+    api.box(px - 0.06, 6.9, pz - 0.9, px + 0.06, 7.05, pz + 0.9, POLE);
+    for (const dz of [-0.85, 0.85]) {
+      ball(api, px, 7.12, pz + dz, 0.07, INSULATOR, 6);
+      if (cx < edge) api.box(px, 6.92, pz + dz - 0.015, px + LOT, 6.95, pz + dz + 0.015, POLE);
+    }
 
     if (rng() < 0.5) {
       const sx = cx - 13.4;
