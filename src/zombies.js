@@ -1,14 +1,18 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ZOMBIES } from './config.js';
-import { buildings, blockedAt, inBuilding, nearPlayerBuilding, WORLD_HALF, STOREY } from './city.js';
+import { buildings, blockedAt, inBuilding, nearPlayerBuilding, STOREY } from './city.js';
 import * as audio from './audio.js';
 import * as eco from './economy.js';
 
-const { BoxGeometry, SphereGeometry, CylinderGeometry, CircleGeometry, Group, Mesh, MeshLambertMaterial, MeshBasicMaterial, Quaternion, Vector3 } = THREE;
+const { BoxGeometry, SphereGeometry, CylinderGeometry, CircleGeometry, Color, Group, InstancedMesh, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, DynamicDrawUsage, Quaternion, Vector3 } = THREE;
 const UP = new Vector3(0, 1, 0);
 const POOL_MAX = 140;
 
 const HOUSE_CLEARANCE = 14;
+const DESPAWN_DIST = 340;
+// A rigged body is only freed once it is this much further than rigRange, so one standing on the edge does not flicker.
+const RIG_HYSTERESIS = 15;
 
 let GEO = null;
 function geometry() {
@@ -60,20 +64,49 @@ function mesh(geo, mat) {
   return m;
 }
 
-// Every body gets its own skin and clothing shade so a crowd does not look cloned.
+// Every body gets its own skin and clothing shade so a crowd does not look cloned. The shade is
+// fixed when the zombie spawns, so a body that is rebuilt later still looks the same.
+function randomShade() {
+  return {
+    skin: [rand(-0.01, 0.01), rand(-0.05, 0.03), rand(-0.07, 0.05)],
+    cloth: [rand(-0.01, 0.01), rand(-0.05, 0.03), rand(-0.07, 0.05)],
+  };
+}
+
 // These are disposed with the body when it is removed.
-function tintedMats(type) {
+function tintedMats(type, shade) {
   const base = mats(type);
   const own = [];
-  const tint = (src) => {
-    const c = src.color.clone();
-    c.offsetHSL(rand(-0.01, 0.01), rand(-0.05, 0.03), rand(-0.07, 0.05));
+  const tint = (src, offset) => {
+    const c = src.color.clone().offsetHSL(offset[0], offset[1], offset[2]);
     const m = new MeshLambertMaterial({ color: c });
     own.push(m);
     return m;
   };
-  return { m: { ...base, skin: tint(base.skin), cloth: tint(base.cloth) }, own };
+  return { m: { ...base, skin: tint(base.skin, shade.skin), cloth: tint(base.cloth, shade.cloth) }, own };
 }
+
+// One merged silhouette for zombies too far off to rig. Every far zombie of a type is drawn with
+// a single instanced draw call, and each is tinted by its own cloth colour.
+let CROWD_GEO = null;
+let CROWD_MAT = null;
+function crowdAssets() {
+  if (!CROWD_GEO) {
+    const B = (w, h, d, x, y, z) => new BoxGeometry(w, h, d).translate(x, y, z);
+    CROWD_GEO = mergeGeometries([
+      B(0.46, 0.6, 0.28, 0, 1.25, 0),
+      B(0.38, 0.22, 0.24, 0, 0.98, 0),
+      B(0.17, 0.92, 0.2, -0.11, 0.46, 0),
+      B(0.17, 0.92, 0.2, 0.11, 0.46, 0),
+      B(0.13, 0.66, 0.14, -0.31, 1.02, 0),
+      B(0.13, 0.66, 0.14, 0.31, 1.02, 0),
+      new SphereGeometry(0.13, 8, 6).translate(0, 1.8, 0),
+    ]);
+    CROWD_MAT = new MeshLambertMaterial({ color: 0xffffff });
+  }
+  return { geo: CROWD_GEO, mat: CROWD_MAT };
+}
+const dummy = new Object3D();
 
 function pivot(parent, x, y, z) {
   const g = new Group();
@@ -82,9 +115,9 @@ function pivot(parent, x, y, z) {
   return g;
 }
 
-function buildZombieMesh(type) {
+function buildZombieMesh(type, shade) {
   const def = ZOMBIES[type];
-  const { m, own } = tintedMats(type);
+  const { m, own } = tintedMats(type, shade);
   const G = geometry();
   const bulk = def.bulk;
 
@@ -183,14 +216,66 @@ export class Zombies {
     this.scene = scene;
     this.list = [];
     this.pools = [];
-    this.target = 110;
     this.types = Object.keys(ZOMBIES);
     this.player = null;
     this.groanT = rand(2, 5);
+    this.crowd = {};
+    this.population = 0;
+    this.rigRange = Infinity;
+    this.bounds = null;
+    this.insideChance = 0;
+    this.spawnRange = [0, Infinity];
+  }
+
+  // Clears the crowd and fills it again for a map. `bounds` is the open ground zombies may stand on.
+  load(opts, player, isVisible) {
+    this.clear();
+    this.player = player;
+    this.population = opts.population;
+    this.rigRange = opts.rigRange;
+    this.bounds = opts.bounds;
+    this.insideChance = opts.insideChance;
+    this.spawnRange = opts.spawnRange;
+    this.buildCrowd();
+    for (let tries = 0; tries < this.population * 3 && this.aliveCount() < this.population; tries++) {
+      this.spawnOne(player, isVisible);
+    }
+  }
+
+  // Removes every zombie and blood pool, ready for the next map.
+  clear() {
+    for (const z of this.list) this.unrig(z);
+    this.list = [];
+    for (const pool of this.pools) this.scene.remove(pool);
+    this.pools = [];
+    for (const m of Object.values(this.crowd)) {
+      this.scene.remove(m);
+      m.dispose();
+    }
+    this.crowd = {};
+  }
+
+  buildCrowd() {
+    const { geo, mat } = crowdAssets();
+    for (const t of this.types) {
+      const m = new InstancedMesh(geo, mat, this.population);
+      m.instanceMatrix.setUsage(DynamicDrawUsage);
+      m.count = 0;
+      m.frustumCulled = false;
+      m.receiveShadow = true;
+      this.scene.add(m);
+      this.crowd[t] = m;
+    }
   }
 
   alive() {
     return this.list.filter((z) => !z.dead);
+  }
+
+  aliveCount() {
+    let n = 0;
+    for (const z of this.list) if (!z.dead) n++;
+    return n;
   }
 
   pickType() {
@@ -206,8 +291,10 @@ export class Zombies {
 
   spawnOne(player, isVisible) {
     const type = this.pickType();
+    const B = this.bounds;
+    const [near, far] = this.spawnRange;
     for (let tries = 0; tries < 12; tries++) {
-      const inside = Math.random() < 0.35;
+      const inside = this.insideChance > 0 && Math.random() < this.insideChance;
       let x, z, y = 0, b = null;
       if (inside) {
         b = pick(buildings.filter((bb) => !bb.player));
@@ -215,11 +302,11 @@ export class Zombies {
         z = rand(b.z0 + 1, b.z1 - 1);
         y = Math.floor(rand(0, b.storeys)) * STOREY + 0.1;
       } else {
-        x = rand(-WORLD_HALF + 4, WORLD_HALF - 4);
-        z = rand(-WORLD_HALF + 4, WORLD_HALF - 4);
+        x = rand(B.x0 + 4, B.x1 - 4);
+        z = rand(B.z0 + 4, B.z1 - 4);
       }
       const dist = Math.hypot(x - player.x, z - player.z);
-      if (dist < 30 || dist > 260) continue;
+      if (dist < near || dist > far) continue;
       if (!inside && (blockedAt(x, z, 0.5) || inBuilding(x, z, 0.8) || nearPlayerBuilding(x, z, HOUSE_CLEARANCE))) continue;
       if (isVisible(x, y + 1, z)) continue;
       this.create(type, x, y, z, inside);
@@ -230,9 +317,7 @@ export class Zombies {
 
   create(type, x, y, z, inside) {
     const def = ZOMBIES[type];
-    const built = buildZombieMesh(type);
-    built.group.position.set(x, y, z);
-    this.scene.add(built.group);
+    const shade = randomShade();
     const zo = {
       type,
       def,
@@ -241,6 +326,8 @@ export class Zombies {
       z,
       yaw: Math.random() * Math.PI * 2,
       inside,
+      shade,
+      tint: new Color(def.cloth).offsetHSL(shade.cloth[0], shade.cloth[1], shade.cloth[2]),
       hp: def.hp * eco.hpMult(),
       speed: rand(def.speed[0], def.speed[1]),
       state: 'wander',
@@ -254,19 +341,57 @@ export class Zombies {
       fall: null,
       hitT: 0,
       hitKick: 0,
-      group: built.group,
-      own: built.own,
-      p: built.p,
+      group: null,
+      own: [],
+      p: null,
     };
     this.list.push(zo);
     return zo;
   }
 
-  // Free a body's scene graph and its per-body materials.
-  release(z) {
+  // Builds the full rigged body. Only zombies near the player are rigged; the rest are drawn as silhouettes.
+  rig(z) {
+    if (z.group) return;
+    const built = buildZombieMesh(z.type, z.shade);
+    built.group.position.set(z.x, z.y, z.z);
+    built.group.rotation.y = z.yaw;
+    this.scene.add(built.group);
+    z.group = built.group;
+    z.own = built.own;
+    z.p = built.p;
+  }
+
+  // Frees a rigged body's scene graph and its per-body materials. The zombie itself stays in the crowd.
+  unrig(z) {
+    if (!z.group) return;
     this.scene.remove(z.group);
     for (const m of z.own) m.dispose();
+    z.group = null;
     z.own = [];
+    z.p = null;
+  }
+
+  // Writes every living zombie without a rig into its crowd slot for this frame.
+  updateCrowd() {
+    const used = {};
+    for (const t of this.types) used[t] = 0;
+    for (const z of this.list) {
+      if (z.dead || z.group) continue;
+      const i = used[z.type]++;
+      dummy.position.set(z.x, z.y, z.z);
+      dummy.rotation.set(0, z.yaw, 0);
+      dummy.scale.set(z.def.scale * z.def.bulk, z.def.scale, z.def.scale * z.def.bulk);
+      dummy.updateMatrix();
+      const m = this.crowd[z.type];
+      m.setMatrixAt(i, dummy.matrix);
+      m.setColorAt(i, z.tint);
+    }
+    for (const t of this.types) {
+      const m = this.crowd[t];
+      m.count = used[t];
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   update(dt, player, isVisible) {
@@ -279,11 +404,11 @@ export class Zombies {
     }
 
     let spawns = 0;
-    const count = this.list.filter((z) => !z.dead).length;
-    while (count + spawns < this.target && spawns < 2) {
+    const count = this.aliveCount();
+    while (count + spawns < this.population && spawns < 2) {
       if (!this.spawnOne(player, isVisible)) break;
       spawns++;
-      if (this.list.filter((z) => !z.dead).length >= this.target) break;
+      if (this.aliveCount() >= this.population) break;
     }
 
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -295,21 +420,24 @@ export class Zombies {
         this.topple(z, (1 - Math.pow(1 - k, 3)) * (Math.PI / 2));
         if (z.deathT > 4.5) z.group.position.y -= dt * 0.35;
         if (z.deathT > 6.5) {
-          this.release(z);
+          this.unrig(z);
           this.list.splice(i, 1);
         }
         continue;
       }
       const dist = Math.hypot(z.x - player.x, z.z - player.z);
-      if (dist > 340 && !isVisible(z.x, z.y + 1, z.z)) {
-        this.release(z);
+      if (dist > DESPAWN_DIST && !isVisible(z.x, z.y + 1, z.z)) {
+        this.unrig(z);
         this.list.splice(i, 1);
         continue;
       }
       if (z.hitT > 0) z.hitT -= dt;
       this.think(z, dt);
-      this.animate(z, dt);
+      if (dist < this.rigRange) this.rig(z);
+      else if (z.group && dist > this.rigRange + RIG_HYSTERESIS) this.unrig(z);
+      if (z.group) this.animate(z, dt);
     }
+    this.updateCrowd();
   }
 
   think(z, dt) {
@@ -370,12 +498,13 @@ export class Zombies {
   }
 
   randomTarget(z) {
+    const B = this.bounds;
     for (let i = 0; i < 8; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = rand(4, 16);
       const tx = z.x + Math.cos(a) * d;
       const tz = z.z + Math.sin(a) * d;
-      if (Math.abs(tx) > WORLD_HALF || Math.abs(tz) > WORLD_HALF) continue;
+      if (tx < B.x0 || tx > B.x1 || tz < B.z0 || tz > B.z1) continue;
       if (blockedAt(tx, tz, 0.5) || inBuilding(tx, tz, 0.6) || nearPlayerBuilding(tx, tz, HOUSE_CLEARANCE)) continue;
       return { x: tx, z: tz };
     }
@@ -455,6 +584,8 @@ export class Zombies {
   }
 
   kill(z, dirX = 0, dirZ = 0) {
+    // A body is needed to fall over, even when the zombie was too far away to be rigged.
+    this.rig(z);
     z.dead = true;
     z.deathT = 0;
     z.target = null;

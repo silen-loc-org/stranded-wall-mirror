@@ -235,9 +235,43 @@ export const CONTRACTS = [
 ];
 
 // Maps you can play, picked on the main menu. Each map keeps its own run until you take the pill there.
+// population: zombies alive at once. rigRange: zombies closer than this get a full body, the rest are drawn as silhouettes.
+// spawnRange: how far from you new zombies may appear. insideChance: share that spawn inside buildings.
+// warmth: the map has body warmth, which drains outside the shack and dies at zero.
 export const MAPS = [
-  { id: 'street', name: 'The Street', desc: 'An abandoned city block at dusk. Your sniper nest is on the top floor of the building in the middle.' },
+  {
+    id: 'street',
+    name: 'The Street',
+    desc: 'An abandoned city block at dusk. Your sniper nest is on the top floor of the building in the middle.',
+    population: 110,
+    rigRange: Infinity,
+    spawnRange: [30, 260],
+    insideChance: 0.35,
+    winKills: 50,
+    warmth: false,
+    win: { title: 'THE STREET IS CLEAR', text: 'You have put down enough of them to clear the block. The rest can wait.' },
+  },
+  {
+    id: 'wall',
+    name: 'The Wall',
+    desc: 'A concrete wall twelve metres high with a thousand dead in the forest beyond it. Your shack is on top, with a stove, a workbench and a slit to shoot through. Outside the shack you lose warmth, and if it runs out you die.',
+    population: 1000,
+    rigRange: 50,
+    spawnRange: [12, 320],
+    insideChance: 0,
+    winKills: 100,
+    warmth: true,
+    win: { title: 'THE WALL HOLDS', text: 'A hundred of them down, and the forest is a little quieter for it. The rest can wait.' },
+  },
 ];
+
+// Body warmth on maps with `warmth`. It drains outside the shack and comes back by the stove.
+export const WARMTH = {
+  max: 100,
+  lossPerSec: 1.4, // about a minute from full to dead on the walkway
+  gainPerSec: 14, // about seven seconds from dead to full by the stove
+  warnAt: 30, // the game warns you when you drop under this
+};
 
 // Prestige: points come from play and bank when you take the pill. Taking it after a win also
 // raises the prestige level, which makes zombies weaker in every later run.
@@ -265,11 +299,11 @@ export const PERKS = {
   ammo: { name: 'Stocked', desc: '+10 rounds of every ammo type at the start, per level.', cost: 1, max: 3, ammo: 10 },
 };
 
+// The street's sniper nest, workbench and pill table. The wall has its own in wall.js.
+export const NEST = { x: 3, z: 0, feet: 7, yaw: Math.PI };
+export const WORKBENCH = { x: -6.5, z: -4 };
 // The pill table in the sniper nest. Taking the pill ends the run and returns you to the main menu.
 export const PILL = { x: 1.4, z: -1.4 };
-
-// Kills needed to win the map. The intro text in index.html says 50; update it too if this changes.
-export const WIN_KILLS = 50;
 
 export const START = {
   money: 300,

@@ -126,10 +126,11 @@ export function hpMult() {
   return 1 - Math.min(PRESTIGE.maxHpCut, meta.prestige * PRESTIGE.hpCut);
 }
 
-// The pill. Banks this run's points and ends the run. The prestige level only rises after a win.
-export function endRun() {
+// The pill, or death. Banks this run's points and ends the run. Only the pill raises the prestige level,
+// and only after a win.
+export function endRun({ died = false } = {}) {
   if (!activeMap) return false;
-  if (state.won) meta.prestige += 1;
+  if (state.won && !died) meta.prestige += 1;
   meta.points += state.runPoints;
   saveMeta();
   localStorage.removeItem(runKey(activeMap));

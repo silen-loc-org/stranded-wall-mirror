@@ -63,6 +63,18 @@ Pick a map on the main menu (**New run** or **Continue**). Your mouse is capture
 
 - A dusk sky with a warm horizon that the fog blends into. Low sun with shadows.
 
+**The Wall** (a second map, picked on the main menu)
+- A concrete wall twelve metres high runs through the map, with a walkway along its top. Forest lies on one side
+  (where the dead are) and a compound with shipping containers on the other.
+- Your shack sits on the walkway: a stove, a workbench, the pill table and a doorway onto the walkway. The only
+  opening to the forest is a slit in the north wall, about 0.2 m wide, so you shoot out through it. Bullets go
+  through the slit and stop at the solid timber everywhere else.
+- Outside the shack you lose **warmth**. The stove refills it. If it runs out, you die. The run ends where you stand
+  and its prestige points are banked, but prestige only rises from the pill after a win.
+- About a thousand zombies live in the forest. Trees hide some of them. Trunks are solid, so they stop rounds
+  and zombies walk round them. The crowns only hide. Zombies near you have full bodies. The rest are drawn as
+  silhouettes, which keeps the frame rate steady with that many on screen.
+
 **Sound** (all procedural, through a shared reverb)
 - Each weapon has its own report. Bolt guns cycle the bolt, reloads click the magazine out and
   back in, and spent brass rattles on the street.
@@ -117,11 +129,12 @@ Pick a map on the main menu (**New run** or **Continue**). Your mouse is capture
 - **Main menu**: each map has its own run, which you can start or continue. The **Prestige shop** is only here.
 - **Prestige**: points come from 5 headshots in a row (`PRESTIGE.streak`) and a 3% chance on each kill to be lucky.
   They count toward the current run and are banked when you take the pill on the small table by the sniper nest.
-  The pill works at any time, and ends the run back at the main menu. Spend banked points in the **Prestige shop**
+  The pill works at any time, and ends the run back at the main menu. On the wall, freezing to death also ends the run
+  and banks its points, but does not raise the prestige level. Spend banked points in the **Prestige shop**
   on perks that every later run starts with: weapons, the Radar Dish and other base upgrades, starting cash, and
   starting ammo (`PERKS`). Taking the pill after you win also raises the prestige level, and each level cuts
   zombie HP by 5%, up to 40%. The **Unstuck** button in the Esc menu teleports you back to the sniper nest.
-- **Win condition**: kill 50 zombies (`WIN_KILLS` in `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
+- **Win condition**: kill 50 zombies on the street, or 100 on the wall (`winKills` in `MAPS`, `src/config.js`). The HUD shows your kill count, and a win screen appears once. You can keep playing afterward.
 - **Settings** (main menu or pause screen): mouse and scope sensitivity, invert vertical look, field of view,
   brightness, resolution scale, shadows, frame rate cap, FPS counter, volume. Saved in `localStorage`
   separately from progress, and applied as soon as you change them.
@@ -130,20 +143,22 @@ Pick a map on the main menu (**New run** or **Continue**). Your mouse is capture
 ## Project layout
 
 ```
-index.html            HUD, main menu, prestige shop, pause screen, workbench panel
+index.html            HUD, main menu, prestige shop, pause screen, workbench panel, death screen
 src/style.css         Styling
-src/main.js           Entry point: renderer, lights and shadows, input, game loop
-src/config.js         All tuning data: weapons, mods, zombies, ammo, contracts, pause tips
-src/city.js           Procedural city, building shells, collision grid, cars
+src/main.js           Entry point: renderer, lights and shadows, input, game loop, map loading, death
+src/config.js         All tuning data: maps, warmth, weapons, mods, zombies, ammo, contracts, pause tips
+src/city.js           The street: buildings, streets, cars, plus the shared collision grid and merged mesh
+src/wall.js           The wall: walkway, shack, forest and compound
+src/warmth.js         Body warmth for the wall: drain outside, refill by the stove, the cold warning
 src/detail.js         Facade, street, roof, interior and car decoration
 src/atmosphere.js     Sky dome and fog colour
 src/particles.js      Casings, debris, dust puffs and blood spray
-src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres, falls and blood pools
+src/zombies.js        Zombie spawning, wandering/alert AI, hit spheres, falls and blood pools, full bodies near you and silhouettes further out
 src/player.js         First-person movement with wall collision
 src/combat.js         Weapon stats, firing, ballistics, scope, sway, rewards
 src/economy.js        Money, resources, ownership, upgrades, contracts, save/load
 src/menu.js           Main menu: map list, prestige bar and prestige shop
-src/ui.js             HUD, radar, scope, notifications, workbench menu
+src/ui.js             HUD, radar, scope, notifications, warmth gauge, workbench menu
 src/settings.js       Saved options (sensitivity, FOV, graphics, audio) and the list the menu shows
 src/settingsMenu.js   Settings screen: builds the controls and opens/closes it
 src/audio.js          Procedural gunshots, reverb, groans, wind and ambience (Web Audio, no files)
@@ -155,14 +170,16 @@ pause screen) and turn off Shadows or lower the Resolution scale.
 ## Tuning and extending
 
 Most balance lives in `src/config.js`: weapon damage, cooldown, velocity and zoom; zombie
-HP, speed and drop tables; ammo recipes; mod costs; and contracts. Add a weapon by adding an
+HP, speed and drop tables; ammo recipes; mod costs; contracts; and the warmth rates. Add a weapon by adding an
 entry to `WEAPONS` and its id to `WEAPON_ORDER`. Add a contract by adding a `metric` key that
-exists in `state.stats`.
+exists in `state.stats`. Each map in `MAPS` sets its zombie population, how close zombies get a full body,
+its win kill count, and whether it has warmth. A new map also needs a builder in `src/`, wired up in `loadWorld`
+in `src/main.js`.
 
 Ideas for the next pass: day/night cycle with zombie waves, a real sniper nest with bipod
 placement, bullet wind drift, and a zombie that can hear footsteps as well as shots.
 
 ## Debugging
 
-`window.zombieSniper` exposes the running game (player, zombies, combat, state, UI) for
-poking at from the browser console.
+`window.zombieSniper` exposes the running game (player, zombies, combat, state, warmth, UI, and the
+current `world`) for poking at from the browser console.

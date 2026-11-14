@@ -1,32 +1,27 @@
 import { blockedAt, groundAt } from './city.js';
+import { NEST } from './config.js';
 
 export const EYE = 1.65;
 const RADIUS = 0.3;
 const WALK = 2.8;
 const SPRINT = 5.4;
-const START_FEET = 7;
 
 export class Player {
   constructor(camera, scene) {
     this.camera = camera;
-    this.x = 3;
-    this.z = 0;
-    this.feet = START_FEET;
-    this.viewFeet = START_FEET;
-    this.yaw = Math.PI;
-    this.pitch = 0;
     this.eye = EYE;
     camera.rotation.order = 'YXZ';
     scene.add(camera);
+    this.teleport(NEST);
   }
 
-  // Puts the player back at the sniper nest, facing the street.
-  teleportToNest() {
-    this.x = 3;
-    this.z = 0;
-    this.feet = START_FEET;
-    this.viewFeet = START_FEET;
-    this.yaw = Math.PI;
+  // Puts the player on a spot: {x, z, feet, yaw}. A map's spawn or the street's nest.
+  teleport(spot) {
+    this.x = spot.x;
+    this.z = spot.z;
+    this.feet = spot.feet;
+    this.viewFeet = spot.feet;
+    this.yaw = spot.yaw;
     this.pitch = 0;
   }
 

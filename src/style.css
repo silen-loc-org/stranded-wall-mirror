@@ -60,6 +60,42 @@ canvas#game {
   font-variant-numeric: tabular-nums;
 }
 
+#warmth {
+  margin-top: 8px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+#warmthBar {
+  height: 8px;
+  width: 200px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#warmthFill {
+  height: 100%;
+  width: 100%;
+  background: #ffb347;
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+#warmth.low #warmthFill {
+  background: #ff5a4a;
+}
+
+/* Frost creeps in from the edges as you get cold. The opacity is set from the game loop. */
+#frost {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(190, 220, 255, 0) 40%, rgba(190, 220, 255, 0.55) 100%);
+}
+
 #fps {
   position: absolute;
   top: 90px;

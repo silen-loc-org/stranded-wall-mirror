@@ -8,6 +8,7 @@
   </head>
   <body>
     <div id="hud">
+      <div id="frost"></div>
       <div id="scope" class="hidden">
         <div id="scopeZoom"></div>
       </div>
@@ -15,6 +16,10 @@
         <div id="money">$0</div>
         <div id="res"></div>
         <div id="goal"></div>
+        <div id="warmth" class="hidden">
+          <span>Warmth</span>
+          <div id="warmthBar"><div id="warmthFill"></div></div>
+        </div>
       </div>
       <div id="notices" role="status" aria-live="polite"></div>
       <div id="crosshair"></div>
@@ -42,7 +47,7 @@
           wandering the road, and in the blocks beyond. Snipe them for cash and salvage, then go to the
           <b>workbench</b> in the top-floor west room to craft, upgrade and sell.
         </p>
-        <p><b>Goal: kill 50 zombies and the street is clear.</b></p>
+        <p><b>Goal: kill 50 zombies on the street, or 100 on the wall.</b></p>
         <p>
           Be careful with your <b>ammo</b> and your <b>resources</b>. Every round costs salvage to craft, and a missed shot
           is gone for good. Spend your cash and scrap on the wrong gun and you will run dry long before you reach 50 kills.
@@ -78,12 +83,24 @@
 
     <div id="win" class="screen hidden">
       <div class="panel center">
-        <h1>THE STREET IS CLEAR</h1>
-        <p>You have put down enough of them to clear the block. The rest can wait.</p>
+        <h1 id="winTitle"></h1>
+        <p id="winText"></p>
         <p class="small" id="winStats"></p>
-        <p class="small">Take the pill by the sniper nest to bank your prestige points and return to the main menu.</p>
+        <p class="small">Take the pill to bank your prestige points and return to the main menu.</p>
         <div class="row">
           <button id="keepPlaying">Keep playing</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="dead" class="screen hidden">
+      <div class="panel center">
+        <h1>YOU FROZE</h1>
+        <p>The cold got in faster than the stove could push it back out. The run is over.</p>
+        <p class="small" id="deadStats"></p>
+        <p class="small">Prestige only rises when you win and take the pill.</p>
+        <div class="row">
+          <button id="backToMenu">Back to the main menu</button>
         </div>
       </div>
     </div>

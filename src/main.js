@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as city from './city.js';
+import * as wall from './wall.js';
 import { Zombies } from './zombies.js';
 import { Player } from './player.js';
 import { Combat } from './combat.js';
@@ -8,13 +9,13 @@ import * as audio from './audio.js';
 import * as ui from './ui.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
-import { WEAPON_ORDER, TIPS, WIN_KILLS, PILL } from './config.js';
+import { MAPS, WEAPON_ORDER, TIPS, WARMTH } from './config.js';
+import { Warmth, within } from './warmth.js';
 import { createAtmosphere, HORIZON } from './atmosphere.js';
 import * as settings from './settings.js';
 import * as settingsMenu from './settingsMenu.js';
 import * as menu from './menu.js';
 
-const WORKBENCH = { x: -6.5, z: -4 };
 const SENS = 0.0022;
 
 eco.loadMeta();
@@ -50,9 +51,6 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun);
 scene.add(sun.target);
 
-const cityMesh = city.buildCity(scene);
-cityMesh.receiveShadow = true;
-
 ui.init({
   onEquip: (id) => combat.equip(id),
   onChange: () => combat.refreshAll(),
@@ -66,9 +64,13 @@ const keys = {};
 let locked = false;
 let started = false;
 let holdFire = false;
+let gameOver = false;
+// The map being played, and its body warmth (only used on maps with warmth).
+let world = null;
+const cold = new Warmth();
 
-const nearWorkbench = () => Math.hypot(player.x - WORKBENCH.x, player.z - WORKBENCH.z) < 3;
-const nearPill = () => Math.hypot(player.x - PILL.x, player.z - PILL.z) < 2;
+const nearWorkbench = () => Math.hypot(player.x - world.layout.workbench.x, player.z - world.layout.workbench.z) < 3;
+const nearPill = () => Math.hypot(player.x - world.layout.pill.x, player.z - world.layout.pill.z) < 2;
 
 // The pill ends the run at any time and returns you to the main menu. Its points are banked there.
 // After a win it also raises the prestige level.
@@ -87,7 +89,9 @@ function resume() {
 menu.init({
   onPlay: (mapId) => {
     audio.initAudio();
+    loadWorld(mapId);
     eco.startRun(mapId);
+    cold.reset();
     started = true;
     menu.hide();
     resume();
@@ -102,8 +106,14 @@ document.getElementById('keepPlaying').addEventListener('click', () => {
 document.getElementById('unstuck').addEventListener('click', (e) => {
   // Hardlock escape: only moves the player back to the sniper nest.
   e.stopPropagation();
-  player.teleportToNest();
+  player.teleport(world.layout.spawn);
   resume();
+});
+
+// Back to the main menu after dying. The run's points are banked, but prestige only rises from the pill.
+document.getElementById('backToMenu').addEventListener('click', () => {
+  eco.endRun({ died: true });
+  location.reload();
 });
 
 document.getElementById('pause').addEventListener('click', () => {
@@ -121,19 +131,19 @@ document.addEventListener('pointerlockchange', () => {
     ui.setPaused(false);
   } else {
     holdFire = false;
-    if (started && !ui.isBaseOpen() && !ui.isWinOpen()) ui.setPaused(true);
+    if (started && !gameOver && !ui.isBaseOpen() && !ui.isWinOpen()) ui.setPaused(true);
   }
 });
 
 document.addEventListener('mousemove', (e) => {
-  if (!locked || ui.isBaseOpen()) return;
+  if (!locked || ui.isBaseOpen() || gameOver) return;
   const scopeMult = combat.scoped ? settings.get('scopeSensitivity') / 100 : 1;
   const sens = SENS * (settings.get('sensitivity') / 100) * scopeMult * combat.sensMult();
   player.look(e.movementX, settings.get('invertY') ? -e.movementY : e.movementY, sens);
 });
 
 document.addEventListener('mousedown', (e) => {
-  if (!locked || ui.isBaseOpen()) return;
+  if (!locked || ui.isBaseOpen() || gameOver) return;
   if (e.button === 0) {
     holdFire = true;
     combat.fire();
@@ -149,7 +159,7 @@ document.addEventListener('mouseup', (e) => {
 document.addEventListener(
   'wheel',
   (e) => {
-    if (locked && !ui.isBaseOpen()) combat.cycleZoom(Math.sign(e.deltaY));
+    if (locked && !ui.isBaseOpen() && !gameOver) combat.cycleZoom(Math.sign(e.deltaY));
   },
   { passive: true }
 );
@@ -171,7 +181,7 @@ document.addEventListener('keydown', (e) => {
     resume();
     return;
   }
-  if (!locked || ui.isBaseOpen()) return;
+  if (!locked || ui.isBaseOpen() || gameOver) return;
   if (e.code === 'KeyR') combat.reload();
   if (e.code === 'KeyE' && nearWorkbench()) {
     ui.openBase();
@@ -205,7 +215,16 @@ function winGame() {
   state.won = true;
   eco.save();
   document.exitPointerLock();
-  ui.showWin(`Kills ${s.kills} · Headshots ${s.headshots} · Longest kill ${s.longestKill} m · Money earned $${s.earned}`);
+  ui.showWin(`Kills ${s.kills} · Headshots ${s.headshots} · Longest kill ${s.longestKill} m · Money earned $${s.earned}`, world.map.win);
+}
+
+// Out of warmth: the run ends where you stand.
+function die() {
+  gameOver = true;
+  holdFire = false;
+  document.exitPointerLock();
+  const banked = state.runPoints;
+  ui.showDead(`Kills ${state.stats.kills} · ${banked} prestige ${banked === 1 ? 'point' : 'points'} banked`);
 }
 
 const frustum = new THREE.Frustum();
@@ -215,6 +234,44 @@ const isVisible = (x, y, z) => {
   probe.set(x, y, z);
   return frustum.containsPoint(probe);
 };
+
+function updateFrustum() {
+  camera.updateMatrixWorld();
+  pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(pv);
+}
+
+function disposeGroup(group) {
+  group.traverse((o) => {
+    o.geometry?.dispose();
+    o.material?.dispose();
+  });
+}
+
+// Builds a map and puts the player at its spawn. Building the map already in play does nothing.
+// Each map lives in its own group, so starting another map removes the last one.
+function loadWorld(mapId) {
+  if (world?.id === mapId) return;
+  if (world) {
+    scene.remove(world.root);
+    disposeGroup(world.root);
+  }
+  const map = MAPS.find((m) => m.id === mapId);
+  const root = new THREE.Group();
+  const built = mapId === 'wall' ? wall.buildWall(root) : city.buildCity(root);
+  built.mesh.receiveShadow = true;
+  built.mesh.castShadow = settings.get('shadows');
+  scene.add(root);
+  world = { id: mapId, map, root, mesh: built.mesh, layout: built.layout, update: built.update };
+  player.teleport(built.layout.spawn);
+  player.applyCamera();
+  updateFrustum();
+  zombies.load(
+    { population: map.population, rigRange: map.rigRange, spawnRange: map.spawnRange, insideChance: map.insideChance, bounds: built.bounds },
+    player,
+    isVisible
+  );
+}
 
 const fpsEl = document.getElementById('fps');
 let fpsFrames = 0;
@@ -240,7 +297,7 @@ function frame(now) {
     }
   }
 
-  const playing = locked && !ui.isBaseOpen();
+  const playing = locked && !ui.isBaseOpen() && !gameOver;
   const shiftHeld = !!(keys.ShiftLeft || keys.ShiftRight);
   const mv = player.move(dt, playing ? keys : {}, shiftHeld && !combat.scoped);
   combat.update(dt, {
@@ -251,12 +308,19 @@ function frame(now) {
     sprinting: mv.sprinting,
   });
 
-  if (started && !state.won && state.stats.kills >= WIN_KILLS) winGame();
+  if (started && !gameOver && !state.won && state.stats.kills >= world.map.winKills) winGame();
 
-  camera.updateMatrixWorld();
-  pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  frustum.setFromProjectionMatrix(pv);
+  // Warmth drains while you are playing, not while paused or on the win screen. Once dead, it stays dead.
+  if (world.map.warmth && started && !gameOver && (locked || ui.isBaseOpen())) {
+    if (cold.update(dt, within(world.layout.shack, player.x, player.z)) === 'cold') {
+      ui.notify('You are getting cold. Get back to the stove.', 'warn');
+    }
+    if (cold.dead) die();
+  }
+
+  updateFrustum();
   zombies.update(dt, player, isVisible);
+  world.update?.(dt);
   atmosphere.update(dt, player);
   sun.target.position.set(player.x, 0, player.z);
   sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 160);
@@ -275,6 +339,9 @@ function frame(now) {
     breath: combat.breathMax ? combat.breath / combat.breathMax : 0,
     breathing: combat.breathing,
     radar: state.upgrades.radar,
+    goal: world.map.winKills,
+    warmth: world.map.warmth ? { fill: cold.value / WARMTH.max, low: cold.value < WARMTH.warnAt } : null,
+    frost: world.map.warmth ? Math.max(0, Math.min(1, (50 - cold.value) / 50)) : 0,
   });
   ui.drawRadar(zombies.list, player, state.upgrades.radar);
   ui.prompt(playing && nearWorkbench() ? '[E] Workbench' : playing && nearPill() ? '[E] Take the pill' : null);
@@ -289,10 +356,12 @@ function applySettings() {
   const shadows = settings.get('shadows');
   renderer.shadowMap.enabled = shadows;
   sun.castShadow = shadows;
-  cityMesh.castShadow = shadows;
+  if (world) world.mesh.castShadow = shadows;
   audio.setVolume(settings.get('volume') / 100);
   fpsEl.classList.toggle('hidden', !settings.get('showFps'));
 }
+
+loadWorld(MAPS[0].id);
 
 settingsMenu.init();
 applySettings();
@@ -300,4 +369,4 @@ settings.onChange(applySettings);
 
 ui.setPaused(false);
 requestAnimationFrame(frame);
-window.zombieSniper = { player, zombies, combat, state, WORKBENCH, city, ui };
+window.zombieSniper = { player, zombies, combat, state, warmth: cold, ui, get world() { return world; } };

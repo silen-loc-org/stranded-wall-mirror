@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS, WIN_KILLS } from './config.js';
+import { WEAPONS, WEAPON_ORDER, MODS, BASE_UPGRADES, CONTRACTS, RESOURCES, AMMO, TIPS } from './config.js';
 import { icon } from './icons.js';
 import * as eco from './economy.js';
 import { state } from './economy.js';
@@ -15,7 +15,8 @@ export function init(cb) {
   for (const id of [
     'money', 'res', 'weaponName', 'ammo', 'reserve', 'zoomLabel', 'breathFill', 'crosshair',
     'scope', 'scopeZoom', 'kills', 'notices', 'prompt', 'hitmarker', 'radar', 'pause',
-    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip', 'goal', 'win', 'winStats',
+    'base', 'baseBody', 'baseTabs', 'hudRoot', 'reloadLabel', 'tip', 'goal', 'win', 'winStats', 'winTitle', 'winText',
+    'dead', 'deadStats', 'warmth', 'warmthFill', 'frost',
   ]) {
     el[id] = $(id);
   }
@@ -63,7 +64,7 @@ export function fmtCost(cost) {
 
 export function hud(d) {
   setText(el.money, `$${state.money}`);
-  setText(el.goal, `Kills ${Math.min(state.stats.kills, WIN_KILLS)} / ${WIN_KILLS}`);
+  setText(el.goal, `Kills ${Math.min(state.stats.kills, d.goal)} / ${d.goal}`);
   setHtml(el.res, Object.keys(RESOURCES).map((k) => `<span class="chip" title="${RESOURCES[k].name}">${icon(k)}<b>${state.resources[k] || 0}</b></span>`).join(''));
   setText(el.weaponName, d.weaponName);
   setText(el.ammo, `${d.loaded}`);
@@ -77,6 +78,12 @@ export function hud(d) {
   setVisible(el.scope, d.scoped && d.zoom > 1);
   if (d.scoped && d.zoom > 1) setText(el.scopeZoom, `${d.zoom}×`);
   setVisible(el.radar, !!d.radar);
+  setVisible(el.warmth, !!d.warmth);
+  if (d.warmth) {
+    el.warmthFill.style.transform = `scaleX(${d.warmth.fill})`;
+    el.warmth.classList.toggle('low', d.warmth.low);
+  }
+  el.frost.style.opacity = d.frost.toFixed(2);
 }
 
 export function drawRadar(zombies, player, radarOn) {
@@ -163,9 +170,16 @@ export function setPaused(on) {
   setVisible(el.pause, on);
 }
 
-export function showWin(stats) {
+export function showWin(stats, copy) {
+  setText(el.winTitle, copy.title);
+  setText(el.winText, copy.text);
   setText(el.winStats, stats);
   setWin(true);
+}
+
+export function showDead(stats) {
+  setText(el.deadStats, stats);
+  setVisible(el.dead, true);
 }
 
 export function setWin(on) {

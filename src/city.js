@@ -10,6 +10,7 @@ import {
   decorateRubble,
   damageFor,
 } from './detail.js';
+import { NEST, PILL, WORKBENCH } from './config.js';
 
 export const STOREY = 3.5;
 export const LOT = 36;
@@ -32,9 +33,27 @@ export const walkPads = [];
 
 export const solids = [];
 export const buildings = [];
-export const playerBuilding = { ...PLAYER_B, player: true };
+let playerB = null;
 const grid = new Map();
 const geoms = [];
+
+// Empties the shared world state, so the next map can be built into a clean slate.
+export function resetWorld() {
+  solids.length = 0;
+  buildings.length = 0;
+  walkPads.length = 0;
+  grid.clear();
+  geoms.length = 0;
+  playerB = null;
+}
+
+// Merges every box added since the last reset into one mesh. Builders call this once at the end.
+export function commitMesh() {
+  const geo = mergeGeometries(geoms, false);
+  for (const g of geoms) g.dispose();
+  geoms.length = 0;
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+}
 
 function mulberry32(a) {
   return function () {
@@ -60,7 +79,7 @@ function paint(geo, hex) {
   return geo;
 }
 
-function box(x0, y0, z0, x1, y1, z1, hex) {
+export function box(x0, y0, z0, x1, y1, z1, hex) {
   const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
   g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   geoms.push(paint(g, hex));
@@ -76,7 +95,7 @@ function cellKeys(x0, z0, x1, z1) {
   return keys;
 }
 
-function solidBox(x0, y0, z0, x1, y1, z1, hex) {
+export function solidBox(x0, y0, z0, x1, y1, z1, hex) {
   const s = { x0, y0, z0, x1, y1, z1 };
   solids.push(s);
   for (const key of cellKeys(x0, z0, x1, z1)) {
@@ -247,9 +266,16 @@ function buildShell(b, rnd) {
   if (b.damage) decorateRubble(detailApi, b);
 }
 
-const detailApi = { box, solidBox, add: (g, hex) => geoms.push(paint(g, hex)) };
+// Adds any geometry, painted in one colour, to the merged mesh. For builders outside this file.
+export function addGeom(g, hex) {
+  geoms.push(paint(g, hex));
+}
 
-export function buildCity(scene) {
+const detailApi = { box, solidBox, add: addGeom };
+
+// The street. Builds into `root` and returns its mesh, bounds and the layout the game needs.
+export function buildCity(root) {
+  resetWorld();
   const rnd = mulberry32(1337);
   const lotCenters = [];
 
@@ -299,13 +325,10 @@ export function buildCity(scene) {
     cars++;
   }
 
-  const geo = mergeGeometries(geoms, false);
-  for (const g of geoms) g.dispose();
-  geoms.length = 0;
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const mesh = new THREE.Mesh(geo, mat);
-  scene.add(mesh);
-  return mesh;
+  const mesh = commitMesh();
+  root.add(mesh);
+  const bounds = { x0: -WORLD_HALF, x1: WORLD_HALF, z0: -WORLD_HALF, z1: WORLD_HALF };
+  return { mesh, bounds, layout: { spawn: NEST, workbench: WORKBENCH, pill: PILL } };
 }
 
 export function groundAt(x, z, feet) {
@@ -368,7 +391,8 @@ function buildOutsideStairs(b) {
 }
 
 function buildPlayerBuilding() {
-  const b = playerBuilding;
+  const b = { ...PLAYER_B, player: true };
+  playerB = b;
   const partH = STOREY * b.storeys;
   const top = 2 * STOREY;
   // East wall door at deck level, between the two upper-storey windows (z -0.6..0.6).
@@ -391,6 +415,7 @@ function buildPlayerBuilding() {
 }
 
 export function nearPlayerBuilding(x, z, margin) {
-  const b = playerBuilding;
+  const b = playerB;
+  if (!b) return false;
   return x > b.x0 - margin && x < b.x1 + margin && z > b.z0 - margin && z < b.z1 + margin;
 }
