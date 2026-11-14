@@ -125,6 +125,7 @@ export function notify(text, cls = '', html = false) {
   else n.textContent = text;
   el.notices.prepend(n);
   while (el.notices.children.length > 5) el.notices.lastChild.remove();
+  setTimeout(() => n.classList.add('leaving'), 3200);
   setTimeout(() => n.remove(), 3500);
 }
 

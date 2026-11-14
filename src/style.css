@@ -83,19 +83,33 @@ canvas#game {
 }
 
 .notice {
+  --accent: #c8d2c4;
+  max-width: 100%;
   background: rgba(0, 0, 0, 0.6);
-  padding: 6px 12px;
+  padding: 8px 14px 8px 12px;
+  border-left: 3px solid var(--accent);
   border-radius: 6px;
   font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
   animation: fadeIn 0.2s ease-out;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .notice.ok {
+  --accent: #9fe870;
   color: #9fe870;
 }
 
 .notice.warn {
+  --accent: #ffb347;
   color: #ffb347;
+}
+
+.notice.leaving {
+  opacity: 0;
+  transform: translateX(8px);
 }
 
 @keyframes fadeIn {

@@ -2,15 +2,16 @@ let ctx = null;
 let noise = null;
 let bus = null;
 let verb = null;
+let echo = null;
 let lastGroan = 0;
 let alarmT = 40;
-let volume = 0.9;
+let volume = 0.7;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Master volume, 0 to 1. Takes effect right away and again when audio starts.
 export function setVolume(v) {
-  volume = v * 0.9;
+  volume = v * 0.7;
   if (bus) bus.gain.value = volume;
 }
 
@@ -23,7 +24,9 @@ export function initAudio() {
   if (!AC) return;
   ctx = new AC();
 
-  const len = Math.floor(ctx.sampleRate * 0.6);
+  // Long white-noise buffer. Each burst reads it from a random spot (see burst),
+  // so no two shots or impacts share the same noise.
+  const len = Math.floor(ctx.sampleRate * 2);
   noise = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = noise.getChannelData(0);
   for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -46,6 +49,22 @@ export function initAudio() {
   wet.gain.value = 0.6;
   verb.connect(wet).connect(comp);
 
+  // Shared echo for distant sounds. Repeats fade out and get duller each time,
+  // like sound bouncing off buildings a long way off.
+  echo = ctx.createDelay(1);
+  echo.delayTime.value = 0.27;
+  const feedback = ctx.createGain();
+  feedback.gain.value = 0.4;
+  const echoTone = ctx.createBiquadFilter();
+  echoTone.type = 'lowpass';
+  echoTone.frequency.value = 1800;
+  const echoOut = ctx.createGain();
+  echoOut.gain.value = 0.5;
+  echo.connect(echoTone);
+  echoTone.connect(feedback).connect(echo);
+  echoTone.connect(echoOut).connect(verb);
+  echoOut.connect(bus);
+
   startWind();
 }
 
@@ -64,6 +83,8 @@ function burst({ freq, dur, gain, type = 'lowpass', q = 1, delay = 0, wet = 0.25
   const start = ctx.currentTime + delay;
   const src = ctx.createBufferSource();
   src.buffer = noise;
+  // Random start point and a little pitch wobble, so repeated sounds differ.
+  src.playbackRate.value = rand(0.92, 1.08);
   const filter = ctx.createBiquadFilter();
   filter.type = type;
   filter.frequency.value = freq;
@@ -77,7 +98,7 @@ function burst({ freq, dur, gain, type = 'lowpass', q = 1, delay = 0, wet = 0.25
     send.gain.value = wet;
     g.connect(send).connect(verb);
   }
-  src.start(start);
+  src.start(start, rand(0, noise.duration - 1));
   src.stop(start + dur + 0.05);
 }
 
@@ -168,47 +189,59 @@ export function groan(dist, pan = 0, loud = 1) {
   const now = ctx.currentTime;
   if (now - lastGroan < 0.5) return;
   lastGroan = now;
-  const level = loud * 0.3 * Math.max(0.05, 1 - dist / 160);
+  const level = loud * 0.2 * Math.max(0.05, 1 - dist / 160);
   if (level < 0.005) return;
 
-  const base = rand(85, 125);
+  // Every moan gets its own length, pitch contour, vibrato and vowel.
+  const dur = rand(0.9, 1.6);
+  const peak = now + dur * rand(0.25, 0.5);
+  const base = rand(80, 130);
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(base * 0.8, now);
-  osc.frequency.linearRampToValueAtTime(base * 1.45, now + 0.4);
-  osc.frequency.linearRampToValueAtTime(base * 0.9, now + 1.2);
+  osc.frequency.setValueAtTime(base * rand(0.7, 0.85), now);
+  osc.frequency.linearRampToValueAtTime(base * rand(1.3, 1.55), peak);
+  osc.frequency.linearRampToValueAtTime(base * rand(0.8, 1), now + dur);
 
   // Vibrato that makes it sound throaty rather than like a synth tone.
   const lfo = ctx.createOscillator();
-  lfo.frequency.value = rand(4.5, 6.5);
+  lfo.frequency.value = rand(4, 7);
   const lfoAmt = ctx.createGain();
-  lfoAmt.gain.value = base * 0.04;
+  lfoAmt.gain.value = base * rand(0.02, 0.07);
   lfo.connect(lfoAmt).connect(osc.frequency);
 
-  // Band-pass in the vowel region so it reads as a voice.
+  // Two band-passes in the vowel region so it reads as a voice. Their centres
+  // are random, so one moan can sound like "oo" and the next like "ah".
   const vowel = ctx.createBiquadFilter();
   vowel.type = 'bandpass';
-  vowel.frequency.value = rand(450, 650);
-  vowel.Q.value = 2.2;
+  vowel.frequency.value = rand(400, 650);
+  vowel.Q.value = rand(1.8, 2.8);
+  const formant = ctx.createBiquadFilter();
+  formant.type = 'bandpass';
+  formant.frequency.value = rand(900, 1400);
+  formant.Q.value = 3;
+  const formantAmt = ctx.createGain();
+  formantAmt.gain.value = rand(0.2, 0.5);
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, now);
-  env.gain.exponentialRampToValueAtTime(level, now + 0.18);
-  env.gain.setValueAtTime(level * 0.8, now + 0.7);
-  env.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+  env.gain.exponentialRampToValueAtTime(level, now + 0.15 + dur * 0.1);
+  env.gain.setValueAtTime(level * 0.8, now + dur * 0.55);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
   const panner = ctx.createStereoPanner();
   panner.pan.value = Math.max(-1, Math.min(1, pan));
 
-  osc.connect(vowel).connect(env).connect(panner).connect(bus);
+  osc.connect(vowel).connect(env);
+  osc.connect(formant).connect(formantAmt).connect(env);
+  env.connect(panner).connect(bus);
   const send = ctx.createGain();
   send.gain.value = 0.25;
   panner.connect(send).connect(verb);
 
   osc.start(now);
   lfo.start(now);
-  osc.stop(now + 1.4);
-  lfo.stop(now + 1.4);
+  osc.stop(now + dur + 0.1);
+  lfo.stop(now + dur + 0.1);
 }
 
 // Hot, close kill: a short grunt that sits in front of you.
@@ -216,8 +249,7 @@ export function deathMoan() {
   groan(0, 0, 1.4);
 }
 
-function startWind() {
-  const seconds = 4;
+function brownBuffer(seconds) {
   const len = Math.floor(ctx.sampleRate * seconds);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
@@ -229,32 +261,44 @@ function startWind() {
     const edge = Math.min(1, i / fade, (len - i) / fade);
     d[i] = last * 3.5 * edge;
   }
+  return buf;
+}
+
+// One wind layer. Its loop length and gust rate are set apart from the other
+// layer's, so the combined sound takes a long time to line up with itself.
+function windLayer(seconds, level, gustHz, toneHz) {
   const src = ctx.createBufferSource();
-  src.buffer = buf;
+  src.buffer = brownBuffer(seconds);
   src.loop = true;
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = 650;
   lp.Q.value = 0.5;
   const g = ctx.createGain();
-  g.gain.value = 0.11;
+  g.gain.value = level;
   src.connect(lp).connect(g).connect(bus);
 
   // Gusts: slow swells in volume and in how much high end gets through.
+  // Each starts at a random point in its cycle.
   const gust = ctx.createOscillator();
-  gust.frequency.value = 0.06;
+  gust.frequency.value = gustHz;
   const gustAmt = ctx.createGain();
-  gustAmt.gain.value = 0.05;
+  gustAmt.gain.value = level * 0.45;
   gust.connect(gustAmt).connect(g.gain);
   const tone = ctx.createOscillator();
-  tone.frequency.value = 0.037;
+  tone.frequency.value = toneHz;
   const toneAmt = ctx.createGain();
-  toneAmt.gain.value = 260;
+  toneAmt.gain.value = 220;
   tone.connect(toneAmt).connect(lp.frequency);
 
   src.start();
-  gust.start();
-  tone.start();
+  gust.start(ctx.currentTime + rand(0, 1 / gustHz));
+  tone.start(ctx.currentTime + rand(0, 1 / toneHz));
+}
+
+function startWind() {
+  windLayer(11.3, 0.06, 0.06, 0.037);
+  windLayer(7.7, 0.04, 0.047, 0.023);
 }
 
 // Called every frame. Occasionally a car alarm goes off somewhere far away.
@@ -266,29 +310,41 @@ export function tickAmbient(dt) {
   carAlarm();
 }
 
+// A siren a long way off: quiet, dulled by distance, with echo and room sound
+// and no direct edge. Pitch and length change a little each time.
 function carAlarm() {
   const now = ctx.currentTime;
+  const sweeps = Math.floor(rand(6, 9));
+  const period = rand(0.38, 0.46);
+  const total = sweeps * period;
+  const lo = rand(760, 880);
+  const hi = lo * rand(1.4, 1.6);
   const osc = ctx.createOscillator();
   osc.type = 'square';
-  const g = ctx.createGain();
+  for (let i = 0; i < sweeps; i++) {
+    const t = now + i * period;
+    osc.frequency.setValueAtTime(lo, t);
+    osc.frequency.linearRampToValueAtTime(hi, t + period * 0.95);
+  }
+  // Air soaks up the top end, so the lowpass sits well below the tone.
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.value = 1100;
-  const sweeps = 7;
-  for (let i = 0; i < sweeps; i++) {
-    const t = now + i * 0.42;
-    osc.frequency.setValueAtTime(820, t);
-    osc.frequency.linearRampToValueAtTime(1280, t + 0.4);
-  }
+  lp.frequency.value = 600;
+  lp.Q.value = 0.8;
+  const g = ctx.createGain();
+  const level = 0.012;
   g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(0.035, now + 0.4);
-  g.gain.setValueAtTime(0.035, now + sweeps * 0.42 - 0.2);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + sweeps * 0.42);
+  g.gain.exponentialRampToValueAtTime(level, now + 1.2);
+  g.gain.setValueAtTime(level, now + total - 0.8);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + total);
   osc.connect(lp).connect(g);
   g.connect(bus);
-  const send = ctx.createGain();
-  send.gain.value = 0.6;
-  g.connect(send).connect(verb);
+  const room = ctx.createGain();
+  room.gain.value = 1.1;
+  g.connect(room).connect(verb);
+  const echoSend = ctx.createGain();
+  echoSend.gain.value = 0.7;
+  g.connect(echoSend).connect(echo);
   osc.start(now);
-  osc.stop(now + sweeps * 0.42 + 0.05);
+  osc.stop(now + total + 0.05);
 }
